@@ -93,20 +93,34 @@ def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_
         "위 규칙대로 정리해서 save_solution 도구로 제출해줘."
     )})
     client = anthropic.Anthropic(api_key=api_key)
-    response = client.messages.create(
-        model=MODEL_NAME, max_tokens=4000, system=system,
-        tools=[SAVE_SOLUTION_TOOL], tool_choice={"type": "tool", "name": "save_solution"},
-        messages=[{"role": "user", "content": content}],
-    )
-    if getattr(response, "stop_reason", None) == "max_tokens":
-        raise ValueError("AI 답이 너무 길어서 잘렸어요. 문제 사진에 문제 하나만 보이게 잘라서 다시 시도해 주세요.")
-    tool_block = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
-    if tool_block is not None:
-        data = dict(tool_block.input)
-    else:  # 혹시 도구 대신 글로 답한 경우
+    # 일부 최신 모델은 특정 도구를 강제하는 tool_choice("tool"/"any")를 지원하지 않는다(400 오류).
+    # 그래서 기본값(auto)으로 두고 프롬프트로 도구 사용을 요청한 뒤, 도구 대신 글로 답하면
+    # 한 번 더 "도구로 제출해"라고 되묻는다.
+    messages = [{"role": "user", "content": content}]
+    data = None
+    for _attempt in range(2):
+        response = client.messages.create(
+            model=MODEL_NAME, max_tokens=4000, system=system,
+            tools=[SAVE_SOLUTION_TOOL], messages=messages,
+        )
+        if getattr(response, "stop_reason", None) == "max_tokens":
+            raise ValueError("AI 답이 너무 길어서 잘렸어요. 문제 사진에 문제 하나만 보이게 잘라서 다시 시도해 주세요.")
+        tool_block = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
+        if tool_block is not None:
+            data = dict(tool_block.input)
+            break
         raw = get_response_text(response).strip()
-        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
-        data = json.loads(cleaned[cleaned.index("{"): cleaned.rindex("}") + 1])
+        try:  # 도구 대신 글(JSON)로 답한 경우
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
+            data = json.loads(cleaned[cleaned.index("{"): cleaned.rindex("}") + 1])
+            break
+        except Exception:
+            messages = messages + [
+                {"role": "assistant", "content": raw or "(빈 답)"},
+                {"role": "user", "content": "정리한 내용을 반드시 save_solution 도구로 제출해줘."},
+            ]
+    if data is None:
+        raise ValueError("AI가 정리 결과를 형식에 맞게 주지 않았어요. 잠시 후 다시 시도해 주세요.")
     data.setdefault("reference_steps", [])
     data.setdefault("pitfalls", [])
     data.setdefault("hint_questions", [])
