@@ -15,6 +15,7 @@
 import streamlit as st
 
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, supabase
+from core.academy import render_academy_join_gate
 from core.data import exchange_kakao_code, load_student_data, persist_current_student
 from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
@@ -162,6 +163,7 @@ with st.sidebar:
                 "slack_thread_ts", "pass_topic", "pass_messages", "pass_completed", "pass_failed",
                 "pass_records", "pass_concept_summary", "pass_completed_date", "pass_completed_time",
                 "pass_card_bytes", "pass_grade", "pass_fail_archive_entry_id", "upload_mode",
+                "academy_id",
             ]:
                 st.session_state.pop(key, None)
             st.rerun()
@@ -213,6 +215,7 @@ if not st.session_state.authenticated and "code" in st.query_params:
                 st.session_state.pass_completed_date = saved.get("pass_completed_date", "")
                 st.session_state.pass_completed_time = ""
                 st.session_state.pass_grade = saved.get("pass_grade", "")
+                st.session_state.academy_id = saved.get("academy_id")
             else:
                 # 첫 로그인 (이전 세션의 흔적이 섞이지 않게 초기화)
                 st.session_state.clinic_messages = []
@@ -239,6 +242,10 @@ if not st.session_state.authenticated and "error" in st.query_params:
     st.session_state.kakao_login_error = "카카오 로그인이 취소되었습니다."
     st.rerun()
 
+
+# 🏫 로그인했는데 아직 학원이 정해지지 않은 학생은 학원 코드부터 받는다.
+if render_academy_join_gate():
+    st.stop()
 
 # st.tabs는 파이썬에서 활성 탭을 지정할 방법이 없어 카카오 로그인 리다이렉트 후
 # 항상 첫 탭으로 돌아가 버린다. st.radio는 selected_mode로 복원 가능하므로 이걸 쓴다.
