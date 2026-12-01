@@ -11,7 +11,9 @@ from zoneinfo import ZoneInfo
 from urllib.parse import quote
 import anthropic
 import streamlit as st
-from utils.math_ocr import recognize_handwriting_latex
+from utils.math_ocr import recognize_handwriting_latex, recognize_strokes_latex
+from utils.line_check import check_lines, format_machine_check
+from utils.pen_canvas import pen_canvas
 from utils.solution_db import save_problem_solution, get_problem_solution, list_registered_problems
 from utils.concept_taxonomy import list_concept_taxonomies, get_concept_taxonomy
 from utils.pdf_parser import (
@@ -2906,6 +2908,21 @@ def verify_transcribed_solution(transcribed_text, student_grade, reference_solut
     지금은 DEFAULT_REFERENCE_SOLUTION 하드코딩 값이지만, 추후 문제 은행 DB와 매칭한 해설 문자열을
     그대로 넘기도록 확장할 수 있게 파라미터로 분리해 뒀다.
     """
+    # 🧮 줄별 기계 검사(숫자 대입) - 앞줄과 값이 같은지 계산기로 확인한 결과를 '확실한 근거'로
+    # 함께 넘긴다. 판단할 수 있는 줄이 없으면(기하 기호/한글 설명 등) 빈 문자열이라 기존과 똑같다.
+    machine_check_text = ""
+    try:
+        machine_check_text = format_machine_check(check_lines(_extract_latex_lines(transcribed_text)))
+    except Exception as e:
+        print(f"[line_check] 기계 검사 건너뜀: {e}")
+    machine_check_block = (
+        f"[🧮 기계 검사 결과 (숫자 대입으로 확인 - 100% 정확하니 그대로 믿어라)]\n{machine_check_text}\n"
+        "- '값이 같음 ✓'인 줄로 넘어오는 변형은 절대 오류로 지적하지 마라.\n"
+        "- '값이 달라짐 ✗'인 첫 줄이 있으면, 그 줄로 넘어오는 과정을 처음 벗어난 줄로 우선 의심하라.\n"
+        "- 이 기계 검사 결과 자체를 학생에게 언급하지 마라.\n\n"
+        if machine_check_text else ""
+    )
+
     client = anthropic.Anthropic(api_key=api_key)
     response = client.messages.create(
         model=MODEL_NAME,
@@ -2917,6 +2934,7 @@ def verify_transcribed_solution(transcribed_text, student_grade, reference_solut
                 f"[과목: {student_grade}]\n\n"
                 f"[정석 해설 (Reference Solution)]\n{reference_solution}\n\n"
                 f"[학생 풀이 (Transcribed LaTeX)]\n{transcribed_text}\n\n"
+                f"{machine_check_block}"
                 "학생의 각 줄이 정석 해설의 어느 단계에 해당하는지 매칭하고, 처음 벗어난 줄을 찾아줘."
             ),
         }],
@@ -3385,6 +3403,126 @@ def run_handwriting_ocr_stage(
         show_friendly_error(e)
 
 
+def _stitch_pen_rows_jpeg(rows, gap=16):
+    """펜 입력 칸 이미지(png base64)들을 위에서 아래로 이어 붙여 JPEG 1장으로 만든다 -
+    기존 사진 풀이와 똑같이 대화 기록/오답노트/OCR 교정 로그에 '풀이 사진'으로 남기기 위함."""
+    images = [Image.open(io.BytesIO(base64.b64decode(r["png"]))).convert("RGB") for r in rows if r.get("png")]
+    if not images:
+        return b""
+    width = max(img.width for img in images)
+    height = sum(img.height for img in images) + gap * (len(images) + 1)
+    canvas = Image.new("RGB", (width + gap * 2, height), "white")
+    y = gap
+    for img in images:
+        canvas.paste(img, (gap, y))
+        y += img.height + gap
+    buf = io.BytesIO()
+    canvas.save(buf, format="JPEG", quality=92)
+    return buf.getvalue()
+
+
+def run_pen_ocr_stage(pen_rows, problem_bytes, problem_media_type, draft_key, mode, book_title="", problem_code=""):
+    """✏️ 펜 풀이용 1단계(전사): 칸마다 획 좌표를 Mathpix v3/strokes로 읽는다.
+
+    사진 OCR(run_handwriting_ocr_stage)과 똑같은 draft 형식을 만들어서, 이후 Quick-Edit
+    확인 → 2단계 검증(verify_transcribed_solution) → 로그 저장은 기존 흐름을 그대로 탄다.
+    - 칸 = 줄이라 줄 나눔 오류가 없다.
+    - 어떤 칸이 Mathpix로 안 읽히면 그 칸 이미지만 Vision LLM으로 폴백한다.
+    """
+    try:
+        stitched = _stitch_pen_rows_jpeg(pen_rows)
+        if stitched:
+            send_telegram_photo(stitched, st.session_state.student_name, f"{mode} - 풀이 (펜)")
+        latex_lines, failures = [], []
+        with st.spinner("✏️ 펜 글씨를 칸별로 읽는 중입니다..."):
+            for row in pen_rows:
+                ok, result, err = recognize_strokes_latex(row.get("strokes") or [])
+                if ok:
+                    latex_lines.append(result["latex"])
+                    continue
+                failures.append(f"{row.get('line')}번 칸: {err}")
+                fallback = transcribe_handwriting(base64.b64decode(row["png"]), "image/png")
+                latex_lines.append(" ".join(_extract_latex_lines(fallback)) or fallback.strip())
+
+        raw_transcribed = "\n".join(f"${line}$" for line in latex_lines if line)
+        if failures:
+            ocr_badge = ("error", "❌ 일부 칸은 Mathpix 펜 인식 실패 → Vision AI로 대체: " + " / ".join(failures[:3]))
+        else:
+            ocr_badge = ("success", f"✅ Mathpix 펜 인식 완료 ({len(latex_lines)}줄)")
+
+        with st.spinner("기하 맥락으로 숫자/기호 오독을 교정하는 중입니다..."):
+            sanity_checked = sanity_check_ocr_text(raw_transcribed, problem_bytes, problem_media_type)
+
+        st.session_state[draft_key] = {
+            "images_submitted": [
+                {"bytes": problem_bytes, "mime": problem_media_type},
+                {"bytes": stitched, "mime": "image/jpeg"},
+            ],
+            "label": "✏️ 문제 사진 + 펜 풀이를 올렸어요!",
+            "api_text": (
+                f"[모드: {mode} / 과목: {st.session_state.student_grade}] 문제 사진과 태블릿 펜 풀이(한 칸에 한 줄)가 "
+                "전달되었어. 첫 줄부터 줄 단위로 연산을 검증해서 잘한 점과 부호/계산 실수가 발생한 정확한 위치를 "
+                "다정하게 지적해줘."
+            ),
+            "original_text": raw_transcribed,
+            "edited_text": sanity_checked,
+            "ocr_badge": ocr_badge,
+            "sanity_corrected": sanity_checked.strip() != raw_transcribed.strip(),
+            "solution_image_bytes": stitched,
+            "book_title": book_title,
+            "problem_code": problem_code,
+        }
+        st.rerun()
+    except Exception as e:
+        show_friendly_error(e)
+
+
+def render_pen_input_section(state_prefix, mode, messages_key, registered_book_titles):
+    """'✏️ 태블릿에 펜으로 풀래요' 화면: 교재/번호 + 문제 사진 + 펜 입력 칸.
+
+    '다 썼어요'를 누르면 run_pen_ocr_stage()가 draft를 만들고, 그 아래는 사진 풀이와 같은
+    Quick-Edit 화면이 이어진다. draft가 있는 동안에는 펜 칸을 다시 그리지 않는다.
+    """
+    draft_key = f"{state_prefix}_ocr_draft"
+    last_submit_key = f"{state_prefix}_pen_last_submit"
+
+    pick_c1, pick_c2 = st.columns(2)
+    with pick_c1:
+        book_title = st.selectbox("📖 교재", registered_book_titles, key=f"{state_prefix}_pen_book_title")
+    with pick_c2:
+        problem_code = st.text_input("🔢 문제 번호", value="", key=f"{state_prefix}_pen_problem_code")
+    problem_file = st.file_uploader("1️⃣ 문제 사진", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_pen_prob")
+
+    if st.session_state.get(draft_key):
+        st.caption("✏️ 펜 풀이를 읽었어요. 아래에서 확인해 주세요.")
+        return
+
+    st.markdown("2️⃣ **한 칸에 한 줄씩** 풀이를 써 주세요 (칸이 모자라면 '+ 칸 추가')")
+    result = pen_canvas(rows=6, key=f"{state_prefix}_pen_canvas")
+
+    if not (result and result.get("rows")) or result.get("submittedAt") == st.session_state.get(last_submit_key):
+        return
+    if not problem_file:
+        st.warning("📷 문제 사진을 먼저 올린 뒤 '다 썼어요'를 다시 눌러 주세요.")
+        return
+    if not api_key:
+        st.error("AI 연결 설정(ANTHROPIC_API_KEY)이 없어요. 선생님에게 알려 주세요.")
+        return
+
+    st.session_state[last_submit_key] = result["submittedAt"]
+    # 새 풀이 = 새 질문 (사진 업로드 흐름과 똑같이 대화/오답노트 카드를 새로 시작한다)
+    st.session_state[messages_key] = []
+    st.session_state[f"{state_prefix}_archive_entry_id"] = None
+    st.session_state.pop(f"{state_prefix}_ocr_edit_area", None)
+
+    p_bytes = problem_file.getvalue()
+    send_telegram_photo(p_bytes, st.session_state.student_name, f"{mode} - 문제 (펜)")
+    run_pen_ocr_stage(
+        result["rows"], p_bytes, problem_file.type, draft_key, mode,
+        book_title=book_title, problem_code=problem_code.strip(),
+    )
+
+
 def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_uploader, caption_text):
     """'❓ 질문 클리닉'과 '🔍 오답 첨삭' 탭이 공유하는 렌더러.
 
@@ -3429,13 +3567,21 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 ):
                     st.session_state.upload_mode = "dual"
                     st.rerun()
+            if st.button(
+                "✏️ 태블릿에 펜으로 풀래요", use_container_width=True, key=f"{state_prefix}_mode_pen_btn"
+            ):
+                st.session_state.upload_mode = "pen"
+                st.rerun()
         else:
             # View B: 선택한 방식에 맞는 업로드 화면.
             if st.button("🔙 다른 방식으로 선택하기", key=f"{state_prefix}_mode_back_btn"):
                 st.session_state.upload_mode = None
+                st.session_state.pop(f"{state_prefix}_ocr_draft", None)
+                st.session_state.pop(f"{state_prefix}_ocr_edit_area", None)
                 st.rerun()
 
-            st.caption("💡 tip: 연필선이 선명할수록, 그림자가 지지 않게 수직으로 찍을수록 AI가 더 정확하게 읽어요!")
+            if st.session_state.upload_mode != "pen":
+                st.caption("💡 tip: 연필선이 선명할수록, 그림자가 지지 않게 수직으로 찍을수록 AI가 더 정확하게 읽어요!")
 
             # 등록된 정석 해설 DB와 대조 검증을 하려면 어느 교재인지 알아야 한다 -
             # 일치하는 문제가 없으면 조용히 기존 자유형식/하이브리드 추론 방식으로
@@ -3446,7 +3592,9 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             if "쎈 중3-2" not in registered_book_titles:
                 registered_book_titles.insert(0, "쎈 중3-2")
 
-            if st.session_state.upload_mode == "dual":
+            if st.session_state.upload_mode == "pen":
+                render_pen_input_section(state_prefix, mode, messages_key, registered_book_titles)
+            elif st.session_state.upload_mode == "dual":
                 pick_c1, pick_c2 = st.columns(2)
                 with pick_c1:
                     selected_book_title = st.selectbox(
