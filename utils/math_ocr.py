@@ -8,6 +8,7 @@ MATHPIX_APP_ID/MATHPIX_APP_KEY가 없거나 호출이 실패해도 앱이 멈추
 화면에 그대로 띄워 '조용한 폴백'으로 원인이 묻히지 않게 한다.
 """
 import base64
+import re
 
 import requests
 import streamlit as st
@@ -86,3 +87,59 @@ def recognize_handwriting_latex(image_bytes, timeout=20):
         "latex_items": latex_items,
         "confidence": data.get("confidence"),
     }, ""
+
+
+MATHPIX_STROKES_ENDPOINT = "https://api.mathpix.com/v3/strokes"
+
+
+def _clean_mathpix_line(text):
+    r"""Mathpix가 돌려주는 \( ... \) / \[ ... \] 구분자를 벗겨 순수 LaTeX 한 줄로 만든다."""
+    t = (text or "").strip()
+    t = re.sub(r"\\\(|\\\)|\\\[|\\\]", " ", t)
+    return re.sub(r"\s+", " ", t).strip()
+
+
+def recognize_strokes_latex(strokes, timeout=20):
+    """✏️ 펜 입력 칸 하나의 획 좌표를 Mathpix v3/strokes로 인식해 LaTeX 한 줄을 돌려준다.
+
+    strokes: [[{"x", "y", ...}, ...], ...] (utils/pen_canvas가 돌려주는 형식 그대로)
+    사진 OCR과 달리 '어떤 순서로 그었는지'까지 알기 때문에 날림 글씨에도 훨씬 강하다.
+    recognize_handwriting_latex와 같은 규칙으로 예외를 던지지 않고
+    (성공 여부, {"latex", "confidence"}, 에러 메시지) 튜플만 돌려준다.
+    """
+    app_id, app_key = _load_mathpix_keys()
+    if not app_id or not app_key:
+        return False, None, "MATHPIX_APP_ID/MATHPIX_APP_KEY가 st.secrets에 설정되지 않았습니다."
+    if not strokes:
+        return False, None, "빈 칸입니다(획 없음)."
+
+    payload = {
+        "strokes": {"strokes": {
+            "x": [[round(p["x"]) for p in s] for s in strokes],
+            "y": [[round(p["y"]) for p in s] for s in strokes],
+        }},
+    }
+    try:
+        response = requests.post(
+            MATHPIX_STROKES_ENDPOINT,
+            json=payload,
+            headers={"app_id": app_id, "app_key": app_key, "Content-Type": "application/json"},
+            timeout=timeout,
+        )
+    except requests.exceptions.RequestException as e:
+        return False, None, f"요청 전송 실패(네트워크/타임아웃): {e}"
+
+    if response.status_code != 200:
+        return False, None, f"HTTP {response.status_code} {response.reason} - {response.text[:300]}"
+    try:
+        data = response.json()
+    except ValueError:
+        return False, None, f"응답이 JSON이 아닙니다: {response.text[:300]}"
+    if data.get("error"):
+        detail = (data.get("error_info") or {}).get("message") or data.get("error")
+        return False, None, f"Mathpix 오류: {detail}"
+
+    latex = _clean_mathpix_line(data.get("text") or data.get("latex_styled") or "")
+    if not latex:
+        return False, None, "Mathpix가 이 칸의 글씨를 인식하지 못했습니다(빈 응답)."
+    return True, {"latex": latex, "confidence": data.get("confidence")}, ""

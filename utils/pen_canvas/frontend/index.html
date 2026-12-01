@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<style>
+  :root { --ink:#1b1f2a; --line:#d9dde6; --muted:#6b7280; --accent:#00A19D; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif; color:var(--ink); background:transparent; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; padding:2px 0 8px; font-size:13px; color:var(--muted); }
+  .pill { padding:3px 10px; border-radius:999px; background:#eee; font-weight:600; }
+  .pill.on { background:#e0f5f4; color:var(--accent); }
+  .row { display:flex; background:#fff; border:1px solid var(--line); border-radius:10px; margin-bottom:8px; overflow:hidden; }
+  .num { width:36px; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--muted); border-right:1px solid var(--line); background:#fafbfc; flex:none; }
+  .pad { position:relative; flex:1; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; display:block; }
+  .tools { display:flex; flex-direction:column; border-left:1px solid var(--line); flex:none; }
+  .tools button { flex:1; border:0; background:#fff; padding:0 10px; font-size:12px; color:var(--muted); }
+  .tools button + button { border-top:1px solid var(--line); }
+  .actions { display:flex; gap:8px; padding-top:4px; }
+  .btn { flex:1; border:0; border-radius:10px; padding:12px; font-size:15px; font-weight:700; }
+  .primary { background:var(--accent); color:#fff; }
+  .ghost { background:#fff; border:1px solid var(--line); color:var(--ink); }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span id="mode" class="pill">입력 대기</span>
+  <label><input type="checkbox" id="fingerOk"> 손가락으로도 쓰기</label>
+</div>
+<div id="rows"></div>
+<div class="actions">
+  <button class="btn ghost" id="addRow">+ 칸 추가</button>
+  <button class="btn primary" id="done">다 썼어요</button>
+</div>
+
+<script>
+{
+  // ── Streamlit 연결 (npm 빌드 없이 쓰는 방식) ──
+  const send = (type, data) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), "*");
+  const setHeight = () => send("streamlit:setFrameHeight", { height: document.body.scrollHeight + 4 });
+
+  let ROW_H = 96, started = false;
+  const rowsEl = document.getElementById("rows");
+  const modeEl = document.getElementById("mode");
+  const fingerOk = document.getElementById("fingerOk");
+  const rows = [];
+  let penSeen = false;
+
+  const setMode = () => {
+    if (fingerOk.checked) { modeEl.textContent = "손가락·펜 모두 허용"; modeEl.className = "pill on"; }
+    else if (penSeen) { modeEl.textContent = "펜 감지됨 · 손바닥 무시 중"; modeEl.className = "pill on"; }
+    else { modeEl.textContent = "입력 대기"; modeEl.className = "pill"; }
+  };
+  fingerOk.addEventListener("change", setMode);
+
+  const width = (p) => 1.4 + (p > 0 ? p : 0.5) * 2.2;
+  const seg = (ctx, a, b) => {
+    ctx.strokeStyle = "#1b1f2a"; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = width(b.p);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  };
+  const paint = (ctx, strokes) => { for (const s of strokes) { if (s.length === 1) seg(ctx, s[0], s[0]); for (let k = 1; k < s.length; k++) seg(ctx, s[k-1], s[k]); } };
+
+  const redraw = (r) => {
+    const w = r.canvas.clientWidth;
+    r.ctx.clearRect(0, 0, w, ROW_H);
+    r.ctx.save(); r.ctx.strokeStyle = "#e6e9f0"; r.ctx.setLineDash([4, 6]);
+    r.ctx.beginPath(); r.ctx.moveTo(12, ROW_H * 0.72); r.ctx.lineTo(w - 12, ROW_H * 0.72); r.ctx.stroke(); r.ctx.restore();
+    paint(r.ctx, r.strokes);
+  };
+  const size = (r) => {
+    const dpr = window.devicePixelRatio || 1;
+    r.canvas.width = Math.round(r.canvas.clientWidth * dpr); r.canvas.height = Math.round(ROW_H * dpr);
+    r.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); redraw(r);
+  };
+
+  const bind = (r) => {
+    let cur = null, pid = null;
+    const pt = (e) => { const b = r.canvas.getBoundingClientRect();
+      return { x: +(e.clientX - b.left).toFixed(1), y: +(e.clientY - b.top).toFixed(1), t: Math.round(e.timeStamp), p: +(e.pressure || 0).toFixed(3) }; };
+    const allowed = (e) => {
+      if (e.pointerType === "pen") { if (!penSeen) { penSeen = true; setMode(); } return true; }
+      if (fingerOk.checked || e.pointerType === "mouse") return true;
+      return !penSeen; // 펜을 쓰기 시작하면 손 터치 무시 (손바닥 방지)
+    };
+    r.canvas.addEventListener("pointerdown", (e) => {
+      if (!allowed(e) || cur) return; e.preventDefault();
+      r.canvas.setPointerCapture(e.pointerId); pid = e.pointerId;
+      cur = [pt(e)]; r.strokes.push(cur); seg(r.ctx, cur[0], cur[0]);
+    });
+    r.canvas.addEventListener("pointermove", (e) => {
+      if (!cur || e.pointerId !== pid) return; e.preventDefault();
+      for (const ce of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) { const p = pt(ce); seg(r.ctx, cur[cur.length-1], p); cur.push(p); }
+    });
+    const end = (e) => { if (e.pointerId === pid) { cur = null; pid = null; } };
+    r.canvas.addEventListener("pointerup", end); r.canvas.addEventListener("pointercancel", end);
+  };
+
+  const addRow = () => {
+    const i = rows.length;
+    const el = document.createElement("div");
+    el.className = "row";
+    el.innerHTML = `<div class="num">${i + 1}</div><div class="pad" style="height:${ROW_H}px"><canvas></canvas></div>
+      <div class="tools"><button data-a="undo">되돌리기</button><button data-a="clear">지우기</button></div>`;
+    rowsEl.appendChild(el);
+    const canvas = el.querySelector("canvas");
+    const r = { canvas, ctx: canvas.getContext("2d"), strokes: [] };
+    rows.push(r); size(r); bind(r);
+    el.querySelector('[data-a="undo"]').onclick = () => { r.strokes.pop(); redraw(r); };
+    el.querySelector('[data-a="clear"]').onclick = () => { r.strokes = []; redraw(r); };
+    setHeight();
+  };
+
+  const cropPng = (r) => {
+    const all = r.strokes.flat(); if (!all.length) return null;
+    const pad = 10, sc = 2;
+    const x0 = Math.max(0, Math.min(...all.map(p => p.x)) - pad), x1 = Math.max(...all.map(p => p.x)) + pad;
+    const y0 = Math.max(0, Math.min(...all.map(p => p.y)) - pad), y1 = Math.min(ROW_H, Math.max(...all.map(p => p.y)) + pad);
+    const c = document.createElement("canvas");
+    c.width = Math.round((x1 - x0) * sc); c.height = Math.round((y1 - y0) * sc);
+    const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.setTransform(sc, 0, 0, sc, -x0 * sc, -y0 * sc); paint(ctx, r.strokes);
+    return c.toDataURL("image/png").split(",")[1];
+  };
+
+  document.getElementById("addRow").onclick = addRow;
+  document.getElementById("done").onclick = () => {
+    const out = [];
+    rows.forEach((r, i) => { if (r.strokes.length) out.push({ line: out.length + 1, row: i + 1, strokes: r.strokes, png: cropPng(r) }); });
+    send("streamlit:setComponentValue", { value: { rows: out, submittedAt: Date.now() }, dataType: "json" });
+  };
+
+  // Python에서 넘긴 값(rows, row_height)을 받아 처음 한 번만 그린다
+  window.addEventListener("message", (ev) => {
+    if (ev.data?.type !== "streamlit:render" || started) return;
+    started = true;
+    const a = ev.data.args || {};
+    ROW_H = a.row_height || 96;
+    for (let i = 0; i < (a.rows || 5); i++) addRow();
+    setMode(); setHeight();
+  });
+  window.addEventListener("resize", () => { rows.forEach(size); setHeight(); });
+  send("streamlit:componentReady", { apiVersion: 1 });
+}
+</script>
+</body>
+</html>
