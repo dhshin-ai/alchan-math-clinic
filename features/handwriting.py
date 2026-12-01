@@ -762,7 +762,9 @@ def run_pen_ocr_stage(pen_rows, problem_bytes, problem_media_type, draft_key, mo
 
 
 def render_pen_input_section(state_prefix, mode, messages_key, registered_book_titles):
-    """'✏️ 태블릿에 펜으로 풀래요' 화면: 교재/번호 + 문제 사진 + 펜 입력 칸.
+    """'✏️ 태블릿에서 처음부터 풀래요' 화면: 교재/번호 + 문제 사진 + (문제를 보면서) 펜 입력 칸.
+
+    종이에 이미 푼 풀이를 다시 쓰게 하는 화면이 아니라, 처음부터 태블릿에서 푸는 학생용이다.
 
     '다 썼어요'를 누르면 run_pen_ocr_stage()가 draft를 만들고, 그 아래는 사진 풀이와 같은
     Quick-Edit 화면이 이어진다. draft가 있는 동안에는 펜 칸을 다시 그리지 않는다.
@@ -775,13 +777,19 @@ def render_pen_input_section(state_prefix, mode, messages_key, registered_book_t
         book_title = st.selectbox("📖 교재", registered_book_titles, key=f"{state_prefix}_pen_book_title")
     with pick_c2:
         problem_code = st.text_input("🔢 문제 번호", value="", key=f"{state_prefix}_pen_problem_code")
-    problem_file = st.file_uploader("1️⃣ 문제 사진", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_pen_prob")
+    problem_file = st.file_uploader("1️⃣ 풀 문제를 찍어 올려 주세요", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_pen_prob")
 
     if st.session_state.get(draft_key):
         st.caption("✏️ 펜 풀이를 읽었어요. 아래에서 확인해 주세요.")
         return
 
-    st.markdown("2️⃣ **한 칸에 한 줄씩** 풀이를 써 주세요 (칸이 모자라면 '+ 칸 추가')")
+    if not problem_file:
+        st.caption("문제 사진을 올리면, 그 문제를 보면서 바로 아래에 풀 수 있어요.")
+        return
+
+    # 문제를 보면서 풀 수 있게 펜 칸 바로 위에 문제를 띄운다.
+    st.image(problem_file, caption="📌 이 문제를 보면서 아래에 풀어 보세요", use_container_width=True)
+    st.markdown("2️⃣ **한 칸에 한 줄씩** 풀어 보세요 (칸이 모자라면 '+ 칸 추가')")
     result = pen_canvas(rows=6, key=f"{state_prefix}_pen_canvas")
 
     if not (result and result.get("rows")) or result.get("submittedAt") == st.session_state.get(last_submit_key):

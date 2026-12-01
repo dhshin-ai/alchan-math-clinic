@@ -129,11 +129,14 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 ):
                     st.session_state.upload_mode = "dual"
                     st.rerun()
+            st.caption("☝️ 종이에 **이미 푼 풀이**는 사진으로 올려 주세요.")
+            st.markdown("##### 아직 안 풀었다면? 👇")
             if st.button(
-                "✏️ 태블릿에 펜으로 풀래요", use_container_width=True, key=f"{state_prefix}_mode_pen_btn"
+                "✏️ 태블릿에서 처음부터 풀래요", use_container_width=True, key=f"{state_prefix}_mode_pen_btn"
             ):
                 st.session_state.upload_mode = "pen"
                 st.rerun()
+            st.caption("문제를 보면서 태블릿에 한 줄씩 풀면, 손글씨를 사진보다 훨씬 정확하게 읽어요.")
         else:
             # View B: 선택한 방식에 맞는 업로드 화면.
             if st.button("🔙 다른 방식으로 선택하기", key=f"{state_prefix}_mode_back_btn"):
