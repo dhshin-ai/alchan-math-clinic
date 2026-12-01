@@ -13,7 +13,8 @@ import io
 import os
 import re
 import streamlit as st
-from core.config import MODEL_NAME, PASS_GRADE_LEVELS, api_key, get_today_kst_label
+from core.branding import get_branding, josa
+from core.config import MODEL_NAME, api_key, get_today_kst_label
 from core.academy import student_academy_id
 from core.data import insert_pass_record, load_daily_pass_scope, persist_current_student, upsert_question_archive_entry
 from core.ui import get_response_text, render_handwritten_note, render_login_required_gate, show_friendly_error
@@ -104,7 +105,7 @@ def render_stamp_board(pass_records):
     remaining = max(0, 10 - filled)
 
     if filled >= 10:
-        motivation = "🎉 10개 달성! 다혜쌤에게 보여주고 선물을 받아보세요!"
+        motivation = f"🎉 10개 달성! {get_branding()['tutor_name']}에게 보여주고 선물을 받아보세요!"
     else:
         motivation = f"다음 보상까지 {remaining}개 남았어요! 화이팅! 🔥"
 
@@ -135,7 +136,7 @@ def render_stamp_board(pass_records):
 
 def load_pass_system_prompt(pass_grade, scope_text):
     return (
-        "너는 알찬학원의 '오늘의 개념 PASS' 테스트를 담당하는, 깐깐하지만 따뜻한 조교다.\n\n"
+        f"너는 {get_branding()['academy_name']}의 '오늘의 개념 PASS' 테스트를 담당하는, 깐깐하지만 따뜻한 조교다.\n\n"
         "★ [0. 가장 중요한 절대 원칙 - 포기 금지, 최우선 강제 규칙]\n"
         "너는 포기를 모르는 집요하고 친절한 수학 선생님이다. 학생이 완전히 엉뚱한 소리를 하더라도 "
         "절대 포기하지 마라. 정답을 떠먹여 주는 수준의 힌트(예: '근의 공식 앞부분은 2a분의 -b 였지? "
@@ -359,7 +360,7 @@ def generate_pass_card(nickname, topic, concept_summary, date_str):
     _draw_pass_stamp(draw, img, center_x=W - 230, center_y=panel[3] - 40, diameter=260)
 
     footer_font = _pass_font("Medium", 30)
-    footer = "다혜T의 1:1 수학 PASS"
+    footer = f"{get_branding()['tutor_name']}의 1:1 수학 PASS"
     footer_w = draw.textlength(footer, font=footer_font)
     draw.line([(W / 2 - 140, 1830), (W / 2 + 140, 1830)], fill=(200, 203, 222), width=2)
     draw.text((W / 2 - footer_w / 2, 1856), footer, font=footer_font, fill=muted)
@@ -385,7 +386,7 @@ def render_pass_grade_picker(key_suffix, button_label="✅ 선택 완료"):
     돌려줘서, 호출부가 st.rerun() 등 다음 동작을 알아서 결정하게 한다.
     """
     chosen = st.selectbox(
-        "학년/반 선택", PASS_GRADE_LEVELS, key=f"grade_picker_{key_suffix}"
+        "학년/반 선택", get_branding()["pass_grades"], key=f"grade_picker_{key_suffix}"
     )
     if st.button(
         button_label, key=f"grade_picker_btn_{key_suffix}", use_container_width=True, type="primary"
@@ -403,7 +404,7 @@ def render_pass_tab():
         render_login_required_gate("💮 개념 PASS")
         return
 
-    st.caption("다혜T가 오늘 정해준 범위 안에서, 핵심 개념이나 오개념을 콕 집어 물어볼게. 끝까지 같이 해보자!")
+    st.caption(f"{josa(get_branding()['tutor_name'], '이', '가')} 오늘 정해준 범위 안에서, 핵심 개념이나 오개념을 콕 집어 물어볼게. 끝까지 같이 해보자!")
 
     st.markdown(
         f'<div class="pass-date-banner">'

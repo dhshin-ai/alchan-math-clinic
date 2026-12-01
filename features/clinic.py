@@ -12,6 +12,7 @@ import anthropic
 import base64
 import io
 import streamlit as st
+from core.branding import get_branding, josa
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key, st_cropper
 from core.data import log_ocr_correction, log_student_question, persist_current_student, render_last_save_status_debug_card, upsert_question_archive_entry
 from core.notify import log_to_slack_and_gsheet, send_telegram_photo
@@ -28,9 +29,9 @@ def load_system_prompt(student_grade):
 
     default_prompt = (
         GLOBAL_MATH_TUTORING_CONSTITUTION
-        + "너는 친절하고 실력 있는 알찬학원 수학 선생님이다.\n"
+        + f"너는 친절하고 실력 있는 {get_branding()['academy_name']} 수학 선생님이다.\n"
         "말투는 학생에게 친근하고 다정한 반말('~해보자', '~했니?', '~란다')을 100% 사용해라.\n"
-        "★ [이름 반복 언급 금지 경고]: 자기 자신을 3인칭('다혜 쌤은')으로 부르거나 이름을 반복하지 말고, 즉시 본론으로 들어가라.\n\n"
+        f"★ [이름 반복 언급 금지 경고]: 자기 자신을 3인칭('{josa(get_branding()['tutor_name'], '은', '는')}')으로 부르거나 이름을 반복하지 말고, 즉시 본론으로 들어가라.\n\n"
         # 이제 로그인 시 과목을 강제로 고르게 하지 않으므로, student_grade는 학생이
         # 직접 고른 값이 아니라 기본값(공통수학1)일 수도 있다 - "선택"이라고 단정하지
         # 않는 문구로 둔다.
@@ -290,7 +291,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     else:
                         bot_reply = f"🔍 **진단 결과:** {diagnosis}"
                         if hint:
-                            bot_reply += f"\n\n💡 **다혜T의 역질문 힌트:** {hint}"
+                            bot_reply += f"\n\n💡 **{get_branding()['tutor_name']}의 역질문 힌트:** {hint}"
                     log_label = "풀이 검토 사진 제출(DB 대조)"
                 else:
                     # 번호를 못 찾았거나(detected_code == "") 그 번호로 등록된 특정 문제
@@ -495,7 +496,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             st.caption("(미리볼 수식이 없어요 - 위 텍스트를 LaTeX 형식으로 적어주세요)")
 
         if st.button(
-            "✨ 이 수식으로 다혜T 첨삭 시작",
+            f"✨ 이 수식으로 {get_branding()['tutor_name']} 첨삭 시작",
             use_container_width=True,
             type="primary",
             key=f"{state_prefix}_ocr_confirm_btn",
@@ -511,7 +512,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     st.caption(
                         f"📚 등록된 정석 해설({draft.get('book_title')} {draft.get('problem_code')})과 대조했어요."
                     )
-                with st.spinner("다혜T의 풀이 첨삭 및 힌트를 분석 중입니다..."):
+                with st.spinner(f"{get_branding()['tutor_name']}의 풀이 첨삭 및 힌트를 분석 중입니다..."):
                     raw_diagnosis = verify_transcribed_solution(
                         edited_text, st.session_state.student_grade, **verify_kwargs
                     )
@@ -522,7 +523,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 else:
                     feedback_text = f"🔍 **진단 결과:** {diagnosis}"
                     if hint:
-                        feedback_text += f"\n\n💡 **다혜T의 역질문 힌트:** {hint}"
+                        feedback_text += f"\n\n💡 **{get_branding()['tutor_name']}의 역질문 힌트:** {hint}"
                 bot_reply = f"📝 **판독된 풀이 과정**\n\n{edited_text}\n\n---\n\n{feedback_text}"
 
                 # 최종 피드백(verify_transcribed_solution 결과)이 나온 직후, 선생님
@@ -604,12 +605,12 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
     # ==========================================
     # 💬 심플 대화 입력창 (카톡 스타일)
     # ==========================================
-    if prompt := st.chat_input("다혜 쌤 질문에 답하거나 궁금한 점을 적어주세요...", key=f"{state_prefix}_chat_input"):
+    if prompt := st.chat_input(f"{get_branding()['tutor_name']} 질문에 답하거나 궁금한 점을 적어주세요...", key=f"{state_prefix}_chat_input"):
         st.session_state[messages_key].append({"role": "user", "content": prompt})
         st.rerun()
 
     # ==========================================
-    # 🤖 마지막 메시지가 학생 답변이면 다혜 쌤 AI 응답 생성
+    # 🤖 마지막 메시지가 학생 답변이면 AI 선생님 응답 생성
     # ==========================================
     if st.session_state[messages_key] and st.session_state[messages_key][-1]["role"] == "user":
         if not api_key:

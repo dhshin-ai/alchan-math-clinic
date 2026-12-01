@@ -3,6 +3,7 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 import streamlit as st
+from core.branding import get_branding
 from core.config import supabase
 from core.data import _iso_to_kst_label
 
@@ -82,5 +83,5 @@ def render_question_archive_cards():
                 if row.get("ocr_text"):
                     st.markdown("**🙋 학생 질문**" if _is_general_question(row) else "**📝 판독된 풀이**")
                     st.code(row["ocr_text"])
-                st.markdown("**🤖 다혜T의 답변**" if _is_general_question(row) else "**🤖 다혜T의 첨삭**")
+                st.markdown(f"**🤖 {get_branding()['tutor_name']}의 답변**" if _is_general_question(row) else f"**🤖 {get_branding()['tutor_name']}의 첨삭**")
                 st.markdown(row.get("ai_feedback") or "-")

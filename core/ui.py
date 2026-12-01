@@ -610,6 +610,13 @@ def _render_clinic_message(msg):
         else:
             st.markdown(msg["content"])
 
+def _login_state():
+    """카카오 로그인 후 돌아올 정보: 보고 있던 탭 + (학원 링크로 왔다면) 학원 코드."""
+    mode = st.session_state.selected_mode
+    code = st.session_state.get("brand_academy_code")
+    return f"{mode}|{code}" if code else mode
+
+
 def render_login_required_gate(feature_label):
     """로그인 전 상태에서 각 탭 내부에 뜨는 안내.
 
@@ -636,7 +643,7 @@ def render_login_required_gate(feature_label):
     )
     if KAKAO_CLIENT_ID:
         st.markdown(
-            f'<a href="{get_kakao_login_url(state=st.session_state.selected_mode)}" class="kakao-login-btn">'
+            f'<a href="{get_kakao_login_url(state=_login_state())}" class="kakao-login-btn">'
             f'<span class="kakao-login-btn-icon">💬</span>카카오 로그인</a>',
             unsafe_allow_html=True,
         )

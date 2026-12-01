@@ -12,10 +12,13 @@
   features/my_page.py   👤 마이
   features/teacher.py   👨‍🏫 선생님 대시보드
 """
+import html
+
 import streamlit as st
 
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, supabase
 from core.academy import render_academy_join_gate
+from core.branding import get_branding, remember_academy_from_url
 from core.data import exchange_kakao_code, load_student_data, persist_current_student
 from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
@@ -23,8 +26,12 @@ from features.my_page import render_my_page_tab
 from features.pass_tab import render_pass_tab
 from features.teacher import render_teacher_dashboard
 
+# 🎨 학원이 나눠준 링크(?academy=코드)로 들어왔으면 그 학원 이름으로 화면을 보여준다.
+remember_academy_from_url()
+BRAND = get_branding()
+
 st.set_page_config(
-    page_title="다혜T의 1:1 수학 클리닉",
+    page_title=BRAND["app_title"],
     page_icon="👩‍🏫",
     layout="centered",  # 모바일 앱 셸 - 480px 폭으로 CSS에서 한 번 더 강제한다
     initial_sidebar_state="expanded",
@@ -39,12 +46,12 @@ st.set_page_config(
 # standalone 앱처럼 열린다.
 # ==========================================
 st.markdown(
-    """
+    f"""
     <link rel="manifest" href="/app/static/manifest.json">
     <meta name="theme-color" content="#3A449A">
     <link rel="apple-touch-icon" href="/app/static/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-title" content="다혜T 수학">
+    <meta name="apple-mobile-web-app-title" content="{html.escape(BRAND['short_title'])}">
     """,
     unsafe_allow_html=True,
 )
@@ -117,7 +124,7 @@ if st.query_params.get("tab") == "pass":
     st.query_params.clear()
 
 st.markdown(
-    """
+    f"""
     <div style="
         background: linear-gradient(135deg, #EEF1FB, #E3F2F1);
         border: 1px solid rgba(58, 68, 154, 0.12);
@@ -126,13 +133,13 @@ st.markdown(
         margin-bottom: 1rem;
     ">
         <div style="font-size: 1.45rem; font-weight: 900; color: #3A449A; letter-spacing: -0.01em;">
-            👩‍🏫 다혜T의 1:1 수학 클리닉
+            👩‍🏫 {html.escape(BRAND['app_title'])}
         </div>
         <div style="font-size: 0.82rem; font-weight: 600; color: #64748B; margin-top: 0.35rem; line-height: 1.5;">
             빈틈없는 오답 분석부터 완벽한 실전 대비까지, 나만의 맞춤 수학 솔루션
         </div>
         <div style="font-size: 0.86rem; color: #475569; margin-top: 0.7rem; line-height: 1.5;">
-            안녕! 다혜T의 1:1 수학 클리닉에 온 걸 환영해 😊 선생님이랑 같이 너의 진짜 수학 실력을 만들어보자!
+            {html.escape(BRAND['welcome_text'])}
         </div>
     </div>
     """,
@@ -179,8 +186,12 @@ if st.session_state.teacher_mode:
 # ==========================================
 if not st.session_state.authenticated and "code" in st.query_params:
     auth_code = st.query_params.get("code")
-    returned_mode = st.query_params.get("state")
+    returned_state = st.query_params.get("state") or ""
     st.query_params.clear()
+    # state = "모드" 또는 "모드|학원코드" (학원 링크로 들어와 로그인한 경우)
+    returned_mode, _, returned_academy = returned_state.partition("|")
+    if returned_academy:
+        st.session_state.brand_academy_code = returned_academy.strip().upper()[:20]
     # 카카오가 그대로 돌려준 state로 로그인 전에 보고 있던 모드를 복원한다.
     # (st.tabs는 파이썬에서 활성 탭을 지정할 방법이 없어서, 모드 네비게이션을
     # st.radio + selected_mode로 구현해야 리다이렉트 왕복 후에도 복귀가 가능하다)

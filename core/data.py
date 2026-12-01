@@ -11,8 +11,9 @@ import io
 import requests
 import streamlit as st
 import uuid
+from core.branding import get_branding
 from core.academy import insert_with_academy, student_academy_id, teacher_academy_id
-from core.config import KAKAO_CLIENT_ID, KAKAO_REDIRECT_URI, KST, PASS_GRADE_LEVELS, qrcode, supabase
+from core.config import KAKAO_CLIENT_ID, KAKAO_REDIRECT_URI, KST, qrcode, supabase
 
 @st.cache_data(ttl=600)
 def load_daily_pass_scope(academy_id=None):
@@ -30,7 +31,7 @@ def load_daily_pass_scope(academy_id=None):
     병목을 막기 위해 st.cache_data(ttl=600)로 10분간 캐시한다 - 선생님이 새 미션을
     출제하면 upsert_daily_mission()이 이 캐시를 즉시 비워 다음 조회부터 바로 반영된다.
     """
-    result = {grade: "" for grade in PASS_GRADE_LEVELS}
+    result = {grade: "" for grade in get_branding(academy_id)["pass_grades"]}
     if not supabase:
         return result
     try:

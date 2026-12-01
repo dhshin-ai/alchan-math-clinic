@@ -3,6 +3,7 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 import streamlit as st
+from core.branding import get_branding, josa
 from core.ui import render_login_required_gate
 from features.archive import render_question_archive_cards
 from features.pass_tab import render_pass_card_vault, render_pass_grade_picker, render_stamp_board, render_streak_badge
@@ -16,7 +17,7 @@ def render_my_page_tab():
     else:
         # A. 닉네임 + 스트릭 배지, B. 스탬프판 - 탭으로 가리지 않고 화면 맨 위에 항상 보이게
         st.markdown(f"#### 👋 {st.session_state.student_name} 님")
-        st.caption("오늘도 다혜T랑 목표한 미션, 완벽하게 끝내보자!")
+        st.caption(f"오늘도 {josa(get_branding()['tutor_name'], '이랑', '랑')} 목표한 미션, 완벽하게 끝내보자!")
 
         grade_c1, grade_c2 = st.columns([3, 1])
         with grade_c1:

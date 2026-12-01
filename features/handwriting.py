@@ -14,6 +14,7 @@ import base64
 import io
 import re
 import streamlit as st
+from core.branding import get_branding
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key
 from core.notify import send_telegram_photo
 from core.ui import get_response_text, show_friendly_error
@@ -509,7 +510,7 @@ def format_concept_taxonomy_guideline(taxonomy_row):
 
 ANALYZE_AND_COACH_SYSTEM_PROMPT = (
     GLOBAL_MATH_TUTORING_CONSTITUTION
-    + "너는 알찬학원의 수석 수학 강사다. 63개 유형 중 하나로 문제를 억지로 분류하는 고정표가 "
+    + "너는 {ACADEMY}의 수석 수학 강사다. 63개 유형 중 하나로 문제를 억지로 분류하는 고정표가 "
     "아니라, 매 문제마다 네가 직접 읽고 판단해서 최적의 정석 풀이를 세우는 2단계 씽킹 "
     "엔진이다.\n\n"
     "★ [1단계 - Best-Path 자체 수립 (머릿속에서 먼저 끝내고, 결과만 CORE_CONCEPT/"
@@ -597,7 +598,7 @@ def analyze_and_coach_math_solution(image_bytes, media_type, student_grade, taxo
     response = client.messages.create(
         model=MODEL_NAME,
         max_tokens=1200,
-        system=ANALYZE_AND_COACH_SYSTEM_PROMPT,
+        system=ANALYZE_AND_COACH_SYSTEM_PROMPT.replace("{ACADEMY}", get_branding()["academy_name"]),
         messages=[{
             "role": "user",
             "content": [
