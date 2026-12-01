@@ -3,7 +3,9 @@
 #
 # 필요한 GitHub 저장소 Secrets (Settings → Secrets and variables → Actions → New repository secret)
 #   SUPABASE_URL       예: https://xxxx.supabase.co   (Streamlit Secrets의 값과 같음)
-#   SUPABASE_ANON_KEY  Supabase → Project Settings → API Keys 의 anon(public) 키
+#   SUPABASE_ANON_KEY  Supabase → Project Settings → API Keys 의 Publishable key (sb_publishable_...)
+#                      또는 예전 형식의 anon(public) 키. 둘 다 apikey 헤더 하나로만 보낸다
+#                      (새 형식 키는 JWT가 아니라서 Authorization: Bearer 에 넣으면 거절될 수 있음).
 #                      ※ service_role 키는 절대 넣지 말 것. anon 키는 RLS 때문에 아무 데이터도 못 읽는다.
 name: Supabase 깨우기
 
@@ -28,7 +30,7 @@ jobs:
           fi
           URL="${SUPABASE_URL%/}/rest/v1/academies?select=id&limit=1"
           CODE=$(curl -s -o /tmp/body.txt -w "%{http_code}" "$URL" \
-            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+            -H "apikey: $SUPABASE_ANON_KEY")
           echo "응답 코드: $CODE"
           if [ "$CODE" != "200" ]; then
             echo "::error::Supabase 응답이 200이 아니에요 (프로젝트가 이미 멈췄을 수 있어요 - 대시보드에서 Resume)"
