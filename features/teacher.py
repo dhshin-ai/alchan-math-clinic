@@ -18,8 +18,9 @@ import json
 import re
 import streamlit as st
 import time
-from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, PASS_GRADE_LEVELS, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
+from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import academies_enabled, get_academy, teacher_academy_id
+from core.branding import clear_branding_cache, get_branding, update_academy_branding
 from core.teachers import (
     authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
@@ -486,7 +487,7 @@ def render_teacher_dashboard():
 
     mission_grade_select = st.selectbox(
         "① 대상 학년",
-        PASS_GRADE_LEVELS + [PASS_GRADE_CUSTOM_OPTION],
+        get_branding()["pass_grades"] + [PASS_GRADE_CUSTOM_OPTION],
         key="mission_grade_select",
     )
     mission_grade_custom = ""
@@ -584,6 +585,10 @@ def render_teacher_dashboard():
         # ?tab=pass를 붙여야 학생이 QR을 찍었을 때 기본 화면이 아니라 바로
         # '💮 개념 PASS' 탭으로 떨어진다 (app.py 상단의 query_params 감지 로직 참고).
         qr_url = app_url + ("&tab=pass" if "?" in app_url else "?tab=pass")
+        # 🏫 학원 코드도 실어서, 처음 로그인하는 학생이 코드 입력 없이 바로 우리 학원에 소속되게 한다.
+        qr_academy = get_academy(teacher_academy_id()) if teacher_academy_id() else None
+        if qr_academy:
+            qr_url += f"&academy={qr_academy['join_code']}"
         qr_bytes = generate_qr_png_bytes(qr_url)
         if qr_bytes:
             qr_c1, qr_c2, qr_c3 = st.columns([1, 2, 1])
@@ -606,7 +611,7 @@ def render_teacher_dashboard():
         )
     with report_c2:
         report_grade = st.selectbox(
-            "학년", ["전체"] + PASS_GRADE_LEVELS, key="pass_report_grade"
+            "학년", ["전체"] + get_branding()["pass_grades"], key="pass_report_grade"
         )
 
     report_ok, report_rows, report_err = fetch_pass_records_for_date(
@@ -631,6 +636,8 @@ def render_teacher_dashboard():
             use_container_width=True,
             hide_index=True,
         )
+
+    render_branding_settings_section()
 
     st.markdown("---")
     if owner:
@@ -719,11 +726,38 @@ def render_academy_admin_section():
             st.error("상태를 바꾸지 못했어요.")
 
 
+def render_branding_settings_section():
+    """🎨 지금 보고 있는 학원의 앱 이름·선생님 호칭·환영 문구·개념PASS 반 목록 설정."""
+    academy_id = teacher_academy_id()
+    if not academy_id:
+        return
+    brand = get_branding(academy_id)
+    st.markdown("---")
+    with st.expander(f"🎨 우리 학원 화면 설정 ({brand['academy_name']})"):
+        st.caption("학생 화면의 앱 이름, AI 선생님 호칭(예: '○○T의 역질문 힌트'), 첫 화면 인사, "
+                   "개념PASS 반 목록을 정해요. 비워 두면 기본값을 써요.")
+        with st.form(f"branding_form_{academy_id}"):
+            app_title = st.text_input("앱 이름", value=brand["app_title"], max_chars=40)
+            tutor_name = st.text_input("AI 선생님 호칭", value=brand["tutor_name"], max_chars=20,
+                                       help="예: 다혜T, 김쌤, 선생님")
+            welcome_text = st.text_area("첫 화면 인사", value=brand["welcome_text"], max_chars=200, height=80)
+            grades_text = st.text_area(
+                "개념PASS 반 목록 (한 줄에 하나)", value="\n".join(brand["pass_grades"]), height=160,
+                help="학생이 개념PASS에서 고르는 반 이름이에요. 예: 중2 A반",
+            )
+            if st.form_submit_button("저장", type="primary"):
+                ok, msg = update_academy_branding(
+                    academy_id, app_title, tutor_name, welcome_text, grades_text.splitlines()
+                )
+                (st.success if ok else st.error)(msg)
+
+
 def list_academies_clear():
     """학원을 새로 만들면 학원 코드 조회 캐시를 비워서 학생 화면에 바로 반영되게 한다."""
     from core.academy import academies_enabled as _enabled, find_academy_by_code, get_academy as _get
     for fn in (_enabled, find_academy_by_code, _get):
         fn.clear()
+    clear_branding_cache()
 
 
 def render_change_password_section():

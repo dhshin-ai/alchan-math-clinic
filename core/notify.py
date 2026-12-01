@@ -7,6 +7,7 @@ from datetime import timedelta
 from datetime import timezone
 import requests
 import streamlit as st
+from core.branding import get_branding
 
 def send_telegram_alert(msg_type, content_preview):
     """학생 질문 제출 시 선생님 폰으로 실시간 텔레그램 알림을 쏜다.
@@ -21,7 +22,7 @@ def send_telegram_alert(msg_type, content_preview):
         return
 
     text = (
-        f"📱 *[다혜 쌤 AI 클리닉 실시간 알림]*\n\n"
+        f"📱 *[{get_branding()['academy_name']} AI 클리닉 실시간 알림]*\n\n"
         f"📌 *유형:* {msg_type}\n"
         f"💬 *내용:* {content_preview[:150]}"
     )
@@ -46,7 +47,7 @@ def send_telegram_photo(photo_bytes, student_name="익명 학생", extra_info=""
 
     url = f"https://api.telegram.org/bot{token}/sendPhoto"
     caption = (
-        f"📱 *[다혜 쌤 AI 클리닉 - 새 문제 접수]*\n\n"
+        f"📱 *[{get_branding()['academy_name']} AI 클리닉 - 새 문제 접수]*\n\n"
         f"👤 *학생:* {student_name}\n"
         f"💬 *메모:* {extra_info[:100]}"
     )
@@ -77,7 +78,7 @@ def log_to_slack_and_gsheet(student_name, student_grade, mode, student_text, ai_
     thread_ts = st.session_state.get("slack_thread_ts", None)
 
     slack_text = (
-        f"🔔 *[알찬학원 수학 클리닉]*\n"
+        f"🔔 *[{get_branding()['academy_name']} 수학 클리닉]*\n"
         f"• *학생*: {student_name} ({student_grade})\n"
         f"• *시각*: {now_str}\n"
         f"• *모드*: {mode}\n"

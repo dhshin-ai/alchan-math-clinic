@@ -131,6 +131,15 @@ def render_academy_join_gate():
         st.session_state.academy_id = saved
         return False
 
+    # 학원이 나눠준 링크(?academy=코드)로 들어와 로그인했다면 코드 입력 없이 바로 소속시킨다.
+    link_code = st.session_state.get("brand_academy_code")
+    if link_code:
+        row = find_academy_by_code(link_code)
+        if row and kakao_id and assign_user_academy(kakao_id, row["id"]):
+            st.session_state.academy_id = row["id"]
+            st.toast(f"{row['name']}에 등록됐어요!")
+            return False
+
     st.markdown("### 🏫 우리 학원을 알려 주세요")
     st.caption("선생님께 받은 **학원 코드**를 처음 한 번만 입력하면 돼요.")
     with st.form("academy_join_form"):
