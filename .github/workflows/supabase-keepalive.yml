@@ -1,0 +1,38 @@
+# Supabase 무료 플랜은 한동안 요청이 없으면 프로젝트를 일시정지한다.
+# 방학·시험기간처럼 학생 접속이 끊겨도 DB가 멈추지 않도록 3일마다 가벼운 요청을 한 번 보낸다.
+#
+# 필요한 GitHub 저장소 Secrets (Settings → Secrets and variables → Actions → New repository secret)
+#   SUPABASE_URL       예: https://xxxx.supabase.co   (Streamlit Secrets의 값과 같음)
+#   SUPABASE_ANON_KEY  Supabase → Project Settings → API Keys 의 anon(public) 키
+#                      ※ service_role 키는 절대 넣지 말 것. anon 키는 RLS 때문에 아무 데이터도 못 읽는다.
+name: Supabase 깨우기
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"   # 3일마다 한국시간 12:17 (UTC 03:17)
+  workflow_dispatch: {}       # Actions 탭에서 "Run workflow"로 바로 시험 가능
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Supabase에 가벼운 요청 보내기
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::저장소 Secrets에 SUPABASE_URL / SUPABASE_ANON_KEY를 먼저 넣어 주세요."
+            exit 1
+          fi
+          URL="${SUPABASE_URL%/}/rest/v1/academies?select=id&limit=1"
+          CODE=$(curl -s -o /tmp/body.txt -w "%{http_code}" "$URL" \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY")
+          echo "응답 코드: $CODE"
+          if [ "$CODE" != "200" ]; then
+            echo "::error::Supabase 응답이 200이 아니에요 (프로젝트가 이미 멈췄을 수 있어요 - 대시보드에서 Resume)"
+            cat /tmp/body.txt
+            exit 1
+          fi
+          echo "✅ Supabase가 깨어 있어요."

@@ -20,6 +20,7 @@ import streamlit as st
 import time
 from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, PASS_GRADE_LEVELS, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import get_academy, teacher_academy_id
+from core.health import render_db_health_banner
 from core.data import _embedded_user, _iso_to_kst_label, fetch_pass_records_for_date, fetch_student_questions, generate_qr_png_bytes, upsert_daily_mission
 from core.ui import get_response_text, show_friendly_error
 from features.archive import _format_student_question_labels, _is_general_question
@@ -387,6 +388,9 @@ def render_teacher_dashboard():
         "<style>.main .block-container { max-width: 1100px !important; }</style>",
         unsafe_allow_html=True,
     )
+
+    # 🩺 DB 건강 점검 - 빠진 테이블/칸/버킷이나 DB 일시정지를 바로 보이게
+    render_db_health_banner()
 
     # 🏫 지금 보고 있는 학원 + 학생에게 알려줄 학원 코드
     my_academy_id = teacher_academy_id()
