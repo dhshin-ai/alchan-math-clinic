@@ -62,7 +62,9 @@ except Exception:
 
 # 이 프로젝트는 전부 Anthropic Claude(비전 포함) 하나로 통일되어 있다 - Gemini 등 다른
 # 모델/SDK는 쓰지 않는다. 사진 분석(질문 클리닉/오답 첨삭/칠판 판서 추출) 전부 이 모델을 쓴다.
-MODEL_NAME = "claude-sonnet-4-5"
+# 기본은 최신 Sonnet. 새 모델이 이상하면 코드 수정 없이 Streamlit Secrets에
+# ANTHROPIC_MODEL = "claude-sonnet-4-5" 처럼 넣어 바로 되돌릴 수 있다.
+MODEL_NAME = str(st.secrets.get("ANTHROPIC_MODEL", "") or "").strip() or "claude-sonnet-5-5"
 
 # ==========================================
 # 📐 수학 튜터링 3대 메타 헌법
