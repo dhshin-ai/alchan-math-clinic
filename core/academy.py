@@ -55,9 +55,17 @@ def get_academy(academy_id):
 
 
 def teacher_academy_id():
-    """선생님 대시보드가 다루는 학원 id. 기능이 꺼져 있으면 None(= 필터 없음)."""
+    """선생님 대시보드가 다루는 학원 id. 기능이 꺼져 있으면 None(= 필터 없음).
+
+    - 학원 선생님 계정으로 들어온 경우: 그 선생님의 학원 (바꿀 수 없음)
+    - 총괄 관리자: 대시보드 맨 위에서 고른 학원, 안 골랐으면 TEACHER_ACADEMY_CODE 학원
+    """
     if not academies_enabled():
         return None
+    if st.session_state.get("teacher_role") == "teacher":
+        return st.session_state.get("teacher_academy_id")
+    if st.session_state.get("owner_view_academy_id"):
+        return st.session_state.get("owner_view_academy_id")
     row = find_academy_by_code(TEACHER_ACADEMY_CODE)
     return row["id"] if row else None
 
