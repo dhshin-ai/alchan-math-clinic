@@ -19,7 +19,11 @@ import re
 import streamlit as st
 import time
 from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, PASS_GRADE_LEVELS, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
-from core.academy import get_academy, teacher_academy_id
+from core.academy import academies_enabled, get_academy, teacher_academy_id
+from core.teachers import (
+    authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
+    list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
+)
 from core.health import render_db_health_banner
 from core.data import _embedded_user, _iso_to_kst_label, fetch_pass_records_for_date, fetch_student_questions, generate_qr_png_bytes, upsert_daily_mission
 from core.ui import get_response_text, show_friendly_error
@@ -389,8 +393,38 @@ def render_teacher_dashboard():
         unsafe_allow_html=True,
     )
 
-    # 🩺 DB 건강 점검 - 빠진 테이블/칸/버킷이나 DB 일시정지를 바로 보이게
-    render_db_health_banner()
+    # 역할 정보가 없는 세션(이전 버전에서 들어온 경우 등)은 다시 로그인하게 한다.
+    if st.session_state.get("teacher_role") not in ("owner", "teacher"):
+        logout_teacher()
+        st.rerun()
+
+    owner = is_owner()
+
+    # 🩺 DB 건강 점검 - 빠진 테이블/칸/버킷이나 DB 일시정지를 바로 보이게 (총괄 관리자만)
+    if owner:
+        render_db_health_banner()
+
+    # 학원 선생님 계정인데 학원 정보를 못 찾으면 다른 학원 기록이 섞여 보일 수 있으므로 막는다.
+    if not owner and not teacher_academy_id():
+        st.error("학원 정보를 확인할 수 없어요. 총괄 관리자에게 문의해 주세요.")
+        if st.button("🔒 종료", key="teacher_dashboard_exit_noacademy"):
+            logout_teacher()
+            st.rerun()
+        return
+
+    # 🏫 총괄 관리자는 어느 학원을 볼지 고른다
+    if owner and academies_enabled():
+        academies = list_academies()
+        if academies:
+            ids = [a["id"] for a in academies]
+            current = teacher_academy_id()
+            st.selectbox(
+                "🏫 보고 있는 학원",
+                ids,
+                index=ids.index(current) if current in ids else 0,
+                format_func=lambda i: next(f"{a['name']} ({a['join_code']})" for a in academies if a["id"] == i),
+                key="owner_view_academy_id",
+            )
 
     # 🏫 지금 보고 있는 학원 + 학생에게 알려줄 학원 코드
     my_academy_id = teacher_academy_id()
@@ -405,39 +439,40 @@ def render_teacher_dashboard():
     # 🛠️ DB 통신 상태 점검 - Supabase 연결/쓰기 정상 동작이 이미 확인됐으므로 평소에는
     # 접어 두고, 나중에 다시 의심스러울 때만 펼쳐서 바로 재확인할 수 있게 둔다.
     # ==========================================
-    with st.expander("🛠️ DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)"):
-        if st.button(
-            "🚨 DB 강제 연결 및 쓰기 테스트 (student_questions)",
-            type="primary",
-            key="teacher_db_force_test_btn",
-        ):
-            if not supabase:
-                st.error("🚨 Supabase Client 객체가 None입니다. Secrets 설정을 확인하세요.")
-            else:
-                try:
-                    res = (
-                        supabase.table("student_questions")
-                        .insert({
-                            "problem_code": "TEST-000",
-                            "ai_feedback": "선생님 모드 직접 테스트",
-                            "ocr_text": "연결 확인",
-                        })
-                        .execute()
-                    )
-                    st.success(f"✅ DB 쓰기 성공! 반환 데이터: {res.data}")
-                except Exception as e:
-                    st.error(f"❌ DB 통신 실패 에러 원문:\n{repr(e)}")
+    if owner:
+        with st.expander("🛠️ DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)"):
+            if st.button(
+                "🚨 DB 강제 연결 및 쓰기 테스트 (student_questions)",
+                type="primary",
+                key="teacher_db_force_test_btn",
+            ):
+                if not supabase:
+                    st.error("🚨 Supabase Client 객체가 None입니다. Secrets 설정을 확인하세요.")
+                else:
+                    try:
+                        res = (
+                            supabase.table("student_questions")
+                            .insert({
+                                "problem_code": "TEST-000",
+                                "ai_feedback": "선생님 모드 직접 테스트",
+                                "ocr_text": "연결 확인",
+                            })
+                            .execute()
+                        )
+                        st.success(f"✅ DB 쓰기 성공! 반환 데이터: {res.data}")
+                    except Exception as e:
+                        st.error(f"❌ DB 통신 실패 에러 원문:\n{repr(e)}")
 
     st.markdown("---")
 
     top_c1, top_c2 = st.columns([4, 1])
     with top_c1:
         st.subheader("👨‍🏫 선생님 대시보드")
-        st.caption("학생별 질문 클리닉 대화 내역(사진 포함)과 PASS 기록을 한눈에 확인하세요.")
+        who = "총괄 관리자" if owner else f"{st.session_state.get('teacher_name') or ''} 선생님"
+        st.caption(f"{who}로 들어왔어요. 학생별 질문 클리닉 대화 내역(사진 포함)과 PASS 기록을 한눈에 확인하세요.")
     with top_c2:
         if st.button("🔒 종료", use_container_width=True, key="teacher_dashboard_exit"):
-            st.session_state.teacher_mode = False
-            st.session_state.pop("teacher_pw_input", None)
+            logout_teacher()
             st.rerun()
 
     st.markdown("---")
@@ -598,7 +633,112 @@ def render_teacher_dashboard():
         )
 
     st.markdown("---")
-    render_solution_db_admin_section()
+    if owner:
+        # 공통 해설 DB는 모든 학원이 같이 쓰는 자산이라 총괄 관리자만 고친다.
+        render_solution_db_admin_section()
+        st.markdown("---")
+        render_academy_admin_section()
+    else:
+        render_change_password_section()
+
+
+def render_academy_admin_section():
+    """총괄 관리자 전용: 학원 만들기 + 학원별 선생님 계정 만들기/비밀번호 초기화/정지."""
+    st.markdown("#### 🏫 학원·선생님 관리")
+    if not academies_enabled():
+        st.info("학원 기능이 아직 꺼져 있어요. Supabase에서 migrations/001_academies.sql을 먼저 실행해 주세요.")
+        return
+
+    with st.expander("➕ 새 학원 만들기"):
+        with st.form("create_academy_form", clear_on_submit=True):
+            c1, c2 = st.columns(2)
+            new_name = c1.text_input("학원 이름", placeholder="예: OO수학학원")
+            new_code = c2.text_input("학원 코드 (학생이 입력)", placeholder="예: OOMATH")
+            if st.form_submit_button("학원 만들기", type="primary"):
+                ok, msg = create_academy(new_name, new_code)
+                (st.success if ok else st.error)(msg)
+                if ok:
+                    list_academies_clear()
+
+    # 방금 만든 학원도 바로 아래 목록·선택지에 보이도록, 만들기 폼 다음에 불러온다.
+    academies = list_academies()
+    name_of = {a["id"]: a["name"] for a in academies}
+
+    st.markdown("##### 등록된 학원")
+    st.dataframe(
+        [{"학원": a["name"], "학원 코드": a["join_code"]} for a in academies],
+        use_container_width=True, hide_index=True,
+    )
+
+    teachers = list_teachers()
+    if teachers is None:
+        teachers = []
+    with st.expander("➕ 선생님 계정 만들기"):
+        if not academies:
+            st.info("먼저 학원을 만들어 주세요.")
+        else:
+            with st.form("create_teacher_form", clear_on_submit=True):
+                academy_pick = st.selectbox(
+                    "학원", [a["id"] for a in academies], format_func=lambda i: name_of.get(i, i)
+                )
+                c1, c2 = st.columns(2)
+                login_id = c1.text_input("아이디", placeholder="예: kim.teacher")
+                display_name = c2.text_input("선생님 이름", placeholder="예: 김OO")
+                if st.form_submit_button("계정 만들기", type="primary"):
+                    ok, msg, temp_pw = create_teacher(academy_pick, login_id, display_name)
+                    if ok:
+                        st.success(msg)
+                        st.warning(
+                            f"임시 비밀번호: **{temp_pw}**  \n"
+                            "이 화면을 벗어나면 다시 볼 수 없어요. 선생님께 전달하고, "
+                            "첫 로그인 후 비밀번호를 바꾸라고 안내해 주세요."
+                        )
+                    else:
+                        st.error(msg)
+
+    st.markdown("##### 선생님 계정")
+    if not teachers:
+        st.caption("아직 만든 선생님 계정이 없어요.")
+        return
+    for t in teachers:
+        c1, c2, c3 = st.columns([3, 1, 1])
+        status = "" if t.get("is_active") else " · ⛔ 정지됨"
+        c1.markdown(
+            f"**{t.get('display_name') or '-'}** (`{t['login_id']}`) · {name_of.get(t['academy_id'], '?')}{status}"
+        )
+        if c2.button("비번 초기화", key=f"reset_pw_{t['id']}"):
+            ok, temp_pw = reset_teacher_password(t["id"])
+            if ok:
+                st.warning(f"`{t['login_id']}` 새 임시 비밀번호: **{temp_pw}** (지금만 보여요)")
+            else:
+                st.error("비밀번호를 초기화하지 못했어요.")
+        label = "정지" if t.get("is_active") else "다시 허용"
+        if c3.button(label, key=f"toggle_teacher_{t['id']}"):
+            if set_teacher_active(t["id"], not t.get("is_active")):
+                st.rerun()
+            st.error("상태를 바꾸지 못했어요.")
+
+
+def list_academies_clear():
+    """학원을 새로 만들면 학원 코드 조회 캐시를 비워서 학생 화면에 바로 반영되게 한다."""
+    from core.academy import academies_enabled as _enabled, find_academy_by_code, get_academy as _get
+    for fn in (_enabled, find_academy_by_code, _get):
+        fn.clear()
+
+
+def render_change_password_section():
+    """학원 선생님 전용: 임시 비밀번호를 자기 비밀번호로 바꾸기."""
+    with st.expander("🔑 내 비밀번호 바꾸기"):
+        with st.form("change_own_pw_form", clear_on_submit=True):
+            cur = st.text_input("지금 비밀번호", type="password")
+            new = st.text_input("새 비밀번호 (8자 이상)", type="password")
+            new2 = st.text_input("새 비밀번호 확인", type="password")
+            if st.form_submit_button("바꾸기", type="primary"):
+                if new != new2:
+                    st.error("새 비밀번호가 서로 달라요.")
+                else:
+                    ok, msg = change_own_password(st.session_state.get("teacher_id"), cur, new)
+                    (st.success if ok else st.error)(msg)
 
 
 def render_teacher_entry_point():
@@ -606,15 +746,13 @@ def render_teacher_entry_point():
 
     태블릿/모바일 현장 테스트에서 사이드바를 열어 비밀번호를 입력하는 게 너무
     불편하다는 피드백을 받아, 사이드바 대신 터치하기 쉬운 탭 화면 맨 아래로
-    옮겼다. 접힌 expander 자체가 "버튼"이고, 펼치면 비밀번호 입력 폼이 나온다.
+    옮겼다. 접힌 expander 자체가 "버튼"이고, 펼치면 로그인 폼이 나온다.
+
+    - 아이디를 적으면: 학원 선생님 계정(teachers 테이블)으로 로그인 → 자기 학원만 봄
+    - 아이디를 비우면: 총괄 관리자 비밀번호(Secrets의 TEACHER_DASHBOARD_PASSWORD)로 로그인
     """
     st.markdown("---")
     with st.expander("👨‍🏫 선생님 모드 진입"):
-        if not TEACHER_DASHBOARD_PASSWORD:
-            st.info("선생님 모드 비밀번호가 아직 설정되지 않았어요. Streamlit Secrets에 "
-                    "TEACHER_DASHBOARD_PASSWORD를 넣어 주세요.")
-            return
-
         # 같은 접속(세션)에서 연속으로 틀리면 잠시 잠근다 - 비밀번호 무작위 대입 방지.
         locked_until = st.session_state.get("teacher_login_locked_until", 0)
         if time.time() < locked_until:
@@ -622,13 +760,33 @@ def render_teacher_entry_point():
             st.error(f"비밀번호를 여러 번 틀려서 잠겼어요. 약 {remain}분 뒤에 다시 시도해 주세요.")
             return
 
-        teacher_pw_input = st.text_input(
-            "비밀번호", type="password", key="teacher_pw_input"
+        login_id_input = st.text_input(
+            "아이디", key="teacher_login_id_input", placeholder="학원 선생님 아이디 (총괄 관리자는 비워 두세요)"
         )
+        teacher_pw_input = st.text_input("비밀번호", type="password", key="teacher_pw_input")
         if st.button("입장하기", key="teacher_mode_enter_btn", use_container_width=True):
-            if teacher_pw_input and hmac.compare_digest(
+            login_id_input = (login_id_input or "").strip()
+            ok = False
+            if login_id_input:
+                teacher = authenticate_teacher(login_id_input, teacher_pw_input)
+                if teacher:
+                    ok = True
+                    st.session_state.teacher_role = "teacher"
+                    st.session_state.teacher_id = teacher["id"]
+                    st.session_state.teacher_name = teacher.get("display_name") or teacher.get("login_id")
+                    st.session_state.teacher_academy_id = teacher["academy_id"]
+            elif TEACHER_DASHBOARD_PASSWORD and teacher_pw_input and hmac.compare_digest(
                 teacher_pw_input.encode("utf-8"), TEACHER_DASHBOARD_PASSWORD.encode("utf-8")
             ):
+                ok = True
+                st.session_state.teacher_role = "owner"
+                st.session_state.teacher_name = "총괄 관리자"
+            elif not TEACHER_DASHBOARD_PASSWORD:
+                st.info("총괄 관리자 비밀번호가 아직 설정되지 않았어요. Streamlit Secrets에 "
+                        "TEACHER_DASHBOARD_PASSWORD를 넣어 주세요.")
+                return
+
+            if ok:
                 st.session_state.teacher_login_fails = 0
                 st.session_state.teacher_mode = True
                 st.rerun()
@@ -639,4 +797,4 @@ def render_teacher_entry_point():
                     st.session_state.teacher_login_fails = 0
                     st.session_state.teacher_login_locked_until = time.time() + TEACHER_LOGIN_LOCK_SECONDS
                     st.rerun()
-                st.error(f"비밀번호가 올바르지 않습니다. ({fails}/{TEACHER_LOGIN_MAX_FAILS})")
+                st.error(f"아이디 또는 비밀번호가 올바르지 않습니다. ({fails}/{TEACHER_LOGIN_MAX_FAILS})")
