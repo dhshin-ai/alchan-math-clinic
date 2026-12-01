@@ -4,6 +4,8 @@ import json
 import os
 import re
 import ast
+import hmac
+import time
 import uuid
 import requests
 from datetime import datetime, timezone, timedelta
@@ -101,14 +103,13 @@ def get_today_kst_label():
     now = datetime.now(KST)
     return f"{now.year}년 {now.month}월 {now.day}일 {WEEKDAY_KO[now.weekday()]}"
 
-try:
-    MASTER_PW = st.secrets["STUDENT_CODE"]
-except Exception:
-    MASTER_PW = "1234"
-
 KAKAO_CLIENT_ID = st.secrets.get("KAKAO_CLIENT_ID", "")
 KAKAO_REDIRECT_URI = st.secrets.get("KAKAO_REDIRECT_URI", "https://math.studyground123.com/")
-TEACHER_DASHBOARD_PASSWORD = st.secrets.get("TEACHER_DASHBOARD_PASSWORD", "dahye1234")
+# 🔒 기본값을 두지 않는다 - 저장소가 공개되면 코드 속 기본 비밀번호도 같이 공개되기 때문.
+# Secrets에 값이 없으면 선생님 모드 진입 자체를 막는다(render_teacher_entry_point 참고).
+TEACHER_DASHBOARD_PASSWORD = str(st.secrets.get("TEACHER_DASHBOARD_PASSWORD", "") or "").strip()
+TEACHER_LOGIN_MAX_FAILS = 5
+TEACHER_LOGIN_LOCK_SECONDS = 300
 
 PASS_GRADE_LEVELS = ["중1", "중2", "중3", "고1(원종)", "고1(수주,덕산)", "고2", "고3"]
 PASS_GRADE_CUSTOM_OPTION = "✍️ 직접 입력"
@@ -4549,15 +4550,36 @@ def render_teacher_entry_point():
     """
     st.markdown("---")
     with st.expander("👨‍🏫 선생님 모드 진입"):
+        if not TEACHER_DASHBOARD_PASSWORD:
+            st.info("선생님 모드 비밀번호가 아직 설정되지 않았어요. Streamlit Secrets에 "
+                    "TEACHER_DASHBOARD_PASSWORD를 넣어 주세요.")
+            return
+
+        # 같은 접속(세션)에서 연속으로 틀리면 잠시 잠근다 - 비밀번호 무작위 대입 방지.
+        locked_until = st.session_state.get("teacher_login_locked_until", 0)
+        if time.time() < locked_until:
+            remain = int(locked_until - time.time()) // 60 + 1
+            st.error(f"비밀번호를 여러 번 틀려서 잠겼어요. 약 {remain}분 뒤에 다시 시도해 주세요.")
+            return
+
         teacher_pw_input = st.text_input(
             "비밀번호", type="password", key="teacher_pw_input"
         )
         if st.button("입장하기", key="teacher_mode_enter_btn", use_container_width=True):
-            if teacher_pw_input and teacher_pw_input == TEACHER_DASHBOARD_PASSWORD:
+            if teacher_pw_input and hmac.compare_digest(
+                teacher_pw_input.encode("utf-8"), TEACHER_DASHBOARD_PASSWORD.encode("utf-8")
+            ):
+                st.session_state.teacher_login_fails = 0
                 st.session_state.teacher_mode = True
                 st.rerun()
             else:
-                st.error("비밀번호가 올바르지 않습니다.")
+                fails = st.session_state.get("teacher_login_fails", 0) + 1
+                st.session_state.teacher_login_fails = fails
+                if fails >= TEACHER_LOGIN_MAX_FAILS:
+                    st.session_state.teacher_login_fails = 0
+                    st.session_state.teacher_login_locked_until = time.time() + TEACHER_LOGIN_LOCK_SECONDS
+                    st.rerun()
+                st.error(f"비밀번호가 올바르지 않습니다. ({fails}/{TEACHER_LOGIN_MAX_FAILS})")
 
 
 # st.tabs는 파이썬에서 활성 탭을 지정할 방법이 없어 카카오 로그인 리다이렉트 후
