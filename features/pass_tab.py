@@ -14,6 +14,7 @@ import os
 import re
 import streamlit as st
 from core.config import MODEL_NAME, PASS_GRADE_LEVELS, api_key, get_today_kst_label
+from core.academy import student_academy_id
 from core.data import insert_pass_record, load_daily_pass_scope, persist_current_student, upsert_question_archive_entry
 from core.ui import get_response_text, render_handwritten_note, render_login_required_gate, show_friendly_error
 
@@ -426,7 +427,7 @@ def render_pass_tab():
 
         # ② 이미 반(학년)이 정해져 있다 - 묻지 않고 바로 오늘의 미션을 보여준다.
         selected_grade = st.session_state.pass_grade
-        today_scope_map = load_daily_pass_scope()
+        today_scope_map = load_daily_pass_scope(student_academy_id())
         today_scope = today_scope_map.get(selected_grade, "")
 
         st.caption(f"현재 반: **{selected_grade}** · 반을 바꾸려면 '👤 마이페이지'에서 변경할 수 있어요.")

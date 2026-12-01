@@ -11,10 +11,11 @@ import io
 import requests
 import streamlit as st
 import uuid
+from core.academy import insert_with_academy, student_academy_id, teacher_academy_id
 from core.config import KAKAO_CLIENT_ID, KAKAO_REDIRECT_URI, KST, PASS_GRADE_LEVELS, qrcode, supabase
 
 @st.cache_data(ttl=600)
-def load_daily_pass_scope():
+def load_daily_pass_scope(academy_id=None):
     """선생님이 학년별로 지정해 둔 '오늘의 개념 범위'를 daily_missions 테이블에서 불러온다.
 
     실제 Supabase 테이블은 (id, grade, concept_text, created_at)만 있고 날짜/유니크
@@ -35,14 +36,15 @@ def load_daily_pass_scope():
     try:
         day_start = datetime.now(KST).replace(hour=0, minute=0, second=0, microsecond=0)
         day_end = day_start + timedelta(days=1)
-        res = (
+        query = (
             supabase.table("daily_missions")
             .select("grade, concept_text, created_at")
             .gte("created_at", day_start.isoformat())
             .lt("created_at", day_end.isoformat())
-            .order("created_at", desc=True)
-            .execute()
         )
+        if academy_id:  # 🏫 우리 학원 선생님이 낸 미션만
+            query = query.eq("academy_id", academy_id)
+        res = query.order("created_at", desc=True).execute()
         seen_grades = set()
         for row in (res.data or []):
             grade = row.get("grade")
@@ -66,9 +68,9 @@ def upsert_daily_mission(grade, mission_text):
     if not supabase:
         return False, "Supabase 연결 정보(SUPABASE_URL/SUPABASE_SERVICE_KEY)가 설정되지 않았습니다."
     try:
-        supabase.table("daily_missions").insert(
-            {"grade": grade, "concept_text": mission_text.strip()}
-        ).execute()
+        insert_with_academy(
+            "daily_missions", {"grade": grade, "concept_text": mission_text.strip()}, teacher_academy_id()
+        )
         load_daily_pass_scope.clear()
         return True, ""
     except Exception as e:
@@ -118,15 +120,18 @@ def fetch_pass_records_for_date(date_str, grade="전체"):
         day_start = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=KST)
         day_end = day_start + timedelta(days=1)
 
+        academy_id = teacher_academy_id()
+
         def _query(select_str):
-            return (
+            query = (
                 supabase.table("pass_records")
                 .select(select_str)
                 .gte("created_at", day_start.isoformat())
                 .lt("created_at", day_end.isoformat())
-                .order("created_at", desc=True)
-                .execute()
             )
+            if academy_id:  # 🏫 우리 학원 학생 기록만
+                query = query.eq("academy_id", academy_id)
+            return query.order("created_at", desc=True).execute()
 
         try:
             res = _query("*, users(nickname, pass_grade)")
@@ -296,6 +301,7 @@ def load_student_data(kakao_id):
             # 다음 로그인 때 과목을 다시 선택해야 한다(의도된 동작).
             "student_grade": user_row.get("student_grade"),
             "pass_grade": user_row.get("pass_grade", ""),
+            "academy_id": user_row.get("academy_id"),
             "question_archive": archive,
             "pass_records": pass_records,
             "updated_at": user_row.get("updated_at", ""),
@@ -376,12 +382,12 @@ def upsert_question_archive_entry(state_prefix, feature_label, messages_key):
     })
     if supabase and kakao_id:
         try:
-            supabase.table("chat_history").insert({
+            insert_with_academy("chat_history", {
                 "id": new_id,
                 "kakao_id": kakao_id,
                 "feature": feature_label,
                 "messages": _serialize_messages(messages_snapshot),
-            }).execute()
+            }, student_academy_id())
         except Exception:
             pass
 
@@ -396,11 +402,11 @@ def insert_pass_record(topic, concept_summary):
     if not (supabase and kakao_id):
         return
     try:
-        supabase.table("pass_records").insert({
+        insert_with_academy("pass_records", {
             "kakao_id": kakao_id,
             "topic": topic,
             "concept_summary": concept_summary,
-        }).execute()
+        }, student_academy_id())
     except Exception:
         pass
 
@@ -436,12 +442,12 @@ def log_ocr_correction(original_text, edited_text, image_bytes, kakao_id):
         image_url = ""
 
     try:
-        supabase.table("ocr_corrections").insert({
+        insert_with_academy("ocr_corrections", {
             "kakao_id": kakao_id,
             "original_ocr_text": original_text,
             "user_edited_text": edited_text,
             "image_url": image_url,
-        }).execute()
+        }, student_academy_id())
     except Exception:
         pass
 
@@ -503,14 +509,14 @@ def log_student_question(problem_code, image_bytes, ocr_text, ai_feedback):
             _step(False, f"풀이 사진 Storage 업로드 실패(텍스트 기록은 계속 진행): {e}")
 
     try:
-        insert_res = supabase.table("student_questions").insert({
+        insert_res = insert_with_academy("student_questions", {
             "kakao_id": kakao_id,
             "student_name": st.session_state.get("student_name") or "",
             "problem_code": problem_code or "",
             "image_url": image_url,
             "ocr_text": ocr_text or "",
             "ai_feedback": ai_feedback or "",
-        }).execute()
+        }, student_academy_id())
         row_id = None
         try:
             row_id = (insert_res.data or [{}])[0].get("id")
@@ -570,12 +576,11 @@ def fetch_student_questions():
     if not supabase:
         return False, [], "Supabase 연결 정보(SUPABASE_URL/SUPABASE_SERVICE_KEY)가 설정되지 않았습니다."
     try:
-        res = (
-            supabase.table("student_questions")
-            .select("*")
-            .order("created_at", desc=True)
-            .execute()
-        )
+        query = supabase.table("student_questions").select("*")
+        academy_id = teacher_academy_id()
+        if academy_id:  # 🏫 우리 학원 학생 기록만
+            query = query.eq("academy_id", academy_id)
+        res = query.order("created_at", desc=True).execute()
         return True, (res.data or []), ""
     except Exception as e:
         return False, [], str(e)

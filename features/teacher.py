@@ -19,6 +19,7 @@ import re
 import streamlit as st
 import time
 from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, PASS_GRADE_LEVELS, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
+from core.academy import get_academy, teacher_academy_id
 from core.data import _embedded_user, _iso_to_kst_label, fetch_pass_records_for_date, fetch_student_questions, generate_qr_png_bytes, upsert_daily_mission
 from core.ui import get_response_text, show_friendly_error
 from features.archive import _format_student_question_labels, _is_general_question
@@ -386,6 +387,15 @@ def render_teacher_dashboard():
         "<style>.main .block-container { max-width: 1100px !important; }</style>",
         unsafe_allow_html=True,
     )
+
+    # 🏫 지금 보고 있는 학원 + 학생에게 알려줄 학원 코드
+    my_academy_id = teacher_academy_id()
+    if my_academy_id:
+        my_academy = get_academy(my_academy_id) or {}
+        st.info(
+            f"🏫 **{my_academy.get('name', '')}** 대시보드예요. 새 학생에게는 학원 코드 "
+            f"**{my_academy.get('join_code', '')}** 를 알려 주세요 (처음 로그인할 때 한 번만 입력)."
+        )
 
     # ==========================================
     # 🛠️ DB 통신 상태 점검 - Supabase 연결/쓰기 정상 동작이 이미 확인됐으므로 평소에는
