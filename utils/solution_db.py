@@ -38,7 +38,8 @@ def _get_supabase_client():
         return None
 
 
-def save_problem_solution(book_title, problem_code, chapter_name, reference_steps, pitfalls):
+def save_problem_solution(book_title, problem_code, chapter_name, reference_steps, pitfalls,
+                          source=None, reviewed=None):
     """교재명+문제번호 기준으로 정석 해설 1건을 신규 등록하거나 덮어쓴다(Upsert).
 
     reference_steps/pitfalls는 JSON으로 직렬화 가능한 구조(보통 dict의 리스트)를 그대로
@@ -50,18 +51,28 @@ def save_problem_solution(book_title, problem_code, chapter_name, reference_step
     client = _get_supabase_client()
     if not client:
         return False, "Supabase 연결 정보(SUPABASE_URL/SUPABASE_SERVICE_KEY)가 설정되지 않았습니다."
+    row = {
+        "book_title": book_title.strip(),
+        "problem_code": problem_code.strip(),
+        "chapter_name": (chapter_name or "").strip(),
+        "reference_steps": reference_steps,
+        "pitfalls": pitfalls,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    # 출처/검수 표시 (migrations/005). 칸이 아직 없는 DB에서는 빼고 한 번 더 저장한다.
+    extra = {}
+    if source:
+        extra["source"] = source
+    if reviewed is not None:
+        extra["reviewed"] = bool(reviewed)
+        extra["reviewed_at"] = datetime.now(timezone.utc).isoformat() if reviewed else None
     try:
-        client.table(TABLE_NAME).upsert(
-            {
-                "book_title": book_title.strip(),
-                "problem_code": problem_code.strip(),
-                "chapter_name": (chapter_name or "").strip(),
-                "reference_steps": reference_steps,
-                "pitfalls": pitfalls,
-                "updated_at": datetime.now(timezone.utc).isoformat(),
-            },
-            on_conflict="book_title,problem_code",
-        ).execute()
+        try:
+            client.table(TABLE_NAME).upsert({**row, **extra}, on_conflict="book_title,problem_code").execute()
+        except Exception:
+            if not extra:
+                raise
+            client.table(TABLE_NAME).upsert(row, on_conflict="book_title,problem_code").execute()
         return True, ""
     except Exception as e:
         return False, str(e)
@@ -102,7 +113,7 @@ def list_registered_problems():
     try:
         res = (
             client.table(TABLE_NAME)
-            .select("book_title, problem_code, chapter_name, reference_steps, pitfalls, created_at, updated_at")
+            .select("*")
             .order("updated_at", desc=True)
             .execute()
         )

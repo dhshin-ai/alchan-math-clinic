@@ -21,6 +21,7 @@ import time
 from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import academies_enabled, get_academy, teacher_academy_id
 from core.branding import clear_branding_cache, get_branding, update_academy_branding
+from features.own_solution import render_own_solution_maker
 from core.teachers import (
     authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
@@ -353,20 +354,33 @@ def render_solution_db_admin_section():
         "대조해 더 정밀하게 채점해요. 등록 안 된 문제는 기존 방식으로 자동 전환돼요."
     )
 
-    tab_single, tab_bulk = st.tabs(["✍️ 단건 수동 등록", "📄 PDF 대량 등록 (Bulk)"])
+    tab_own, tab_single, tab_bulk = st.tabs(
+        ["✏️ 내 풀이로 만들기 (자체 해설)", "✍️ 해설 텍스트로 등록", "📄 PDF 대량 등록 (Bulk)"]
+    )
+    with tab_own:
+        render_own_solution_maker()
     with tab_single:
+        st.caption("⚠️ 출판사 해설지 문장을 그대로 넣으면, 다른 학원에 서비스할 때 저작권 문제가 생길 수 있어요. "
+                   "가능하면 '✏️ 내 풀이로 만들기'를 써 주세요.")
         _render_solution_db_single_tab()
     with tab_bulk:
+        st.caption("⚠️ 출판사 해설지 PDF로 만든 해설은 '기존 해설'로 표시돼요. 다른 학원 서비스용으로는 "
+                   "자체 해설로 바꿔 나가는 걸 권해요.")
         _render_solution_db_bulk_tab()
 
     st.markdown("##### 📋 등록 현황")
     registered = list_registered_problems()
+    if registered:
+        own = sum(1 for r in registered if r.get("source") == "teacher_own" and r.get("reviewed"))
+        st.progress(own / len(registered), text=f"자체 해설 {own} / 전체 {len(registered)}문제")
     if not registered:
         st.info("아직 등록된 문제가 없어요.")
     else:
         st.dataframe(
             [
                 {
+                    "출처": "✅ 자체(검수)" if row.get("source") == "teacher_own" and row.get("reviewed")
+                    else ("✏️ 자체(미검수)" if row.get("source") == "teacher_own" else "📄 기존"),
                     "교재명": row.get("book_title", "-"),
                     "문제번호": row.get("problem_code", "-"),
                     "단원명": row.get("chapter_name", "-"),
