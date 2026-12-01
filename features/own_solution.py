@@ -34,7 +34,8 @@ def _load_teacher_notes():
 
 OWN_SOLUTION_SYSTEM_PROMPT = (
     "너는 수학 선생님의 손풀이를 '해설 DB'용으로 정리하는 조교다.\n"
-    "입력: 문제 사진 + 선생님이 직접 푼 풀이(줄별 LaTeX, 손글씨를 읽은 것이라 사소한 오독이 있을 수 있음).\n\n"
+    "입력: 문제 사진 + 선생님이 직접 푼 풀이(줄별 LaTeX, 손글씨를 읽은 것이라 사소한 오독이 있을 수 있음).\n"
+    "문제 사진에 문제가 여러 개 있으면, 선생님이 알려준 문제 번호이거나 선생님 풀이와 맞는 문제 '하나만' 다룬다.\n\n"
     "★ 절대 규칙\n"
     "1. 선생님 풀이의 흐름과 방법을 그대로 따른다. 다른 풀이법으로 바꾸거나 단계를 새로 지어내지 마라.\n"
     "2. 손글씨 오독이 분명한 곳(예: 앞뒤 식과 맞지 않는 숫자)만 문제와 앞뒤 맥락으로 바로잡고, "
@@ -44,17 +45,39 @@ OWN_SOLUTION_SYSTEM_PROMPT = (
     "$...$로 넣고, 학생에게 말하듯 1~2문장으로 왜 그렇게 하는지 설명한다.\n"
     "5. pitfalls: 이 문제에서 학생이 실제로 자주 틀릴 만한 지점 2~4개를 짧게.\n"
     "6. hint_questions: 학생이 막혔을 때 단계마다 던질 소크라테스식 질문 (정답을 말하지 않음).\n\n"
-    "반드시 아래 JSON만 출력하라 (코드블록 없이):\n"
-    "{\n"
-    '  "reference_steps": [{"step": 1, "title": "짧은 제목", "content": "설명 + $핵심식$"}],\n'
-    '  "pitfalls": ["..."],\n'
-    '  "hint_questions": ["..."],\n'
-    '  "notes": "오독을 바로잡은 곳 등 선생님께 알릴 점 (없으면 빈 문자열)"\n'
-    "}"
+    "결과는 반드시 save_solution 도구로 제출하라. 설명은 간결하게: 단계 content는 2문장 이내."
 )
 
+# JSON을 글로 쓰게 하면 수식의 역슬래시(\frac 등)나 길이 초과로 형식이 깨지기 쉬워서,
+# 도구(tool) 입력으로 받는다 - API가 형식을 보장해 준다.
+SAVE_SOLUTION_TOOL = {
+    "name": "save_solution",
+    "description": "선생님 풀이를 정리한 해설 DB 항목을 제출한다.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "reference_steps": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "step": {"type": "integer"},
+                        "title": {"type": "string", "description": "짧은 단계 제목"},
+                        "content": {"type": "string", "description": "학생에게 말하듯 설명 + $핵심식$"},
+                    },
+                    "required": ["step", "title", "content"],
+                },
+            },
+            "pitfalls": {"type": "array", "items": {"type": "string"}},
+            "hint_questions": {"type": "array", "items": {"type": "string"}},
+            "notes": {"type": "string", "description": "오독을 바로잡은 곳 등 선생님께 알릴 점, 없으면 빈 문자열"},
+        },
+        "required": ["reference_steps", "pitfalls", "hint_questions", "notes"],
+    },
+}
 
-def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_name=""):
+
+def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_name="", problem_code=""):
     notes = _load_teacher_notes()
     system = OWN_SOLUTION_SYSTEM_PROMPT + (f"\n\n[선생님 풀이 노하우·말투 참고]\n{notes}" if notes else "")
     content = []
@@ -65,17 +88,25 @@ def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_
         }})
     lines_text = "\n".join(f"{i}. {line}" for i, line in enumerate(solution_lines, start=1))
     content.append({"type": "text", "text": (
-        f"[단원] {chapter_name or '(미입력)'}\n[선생님 풀이 (줄별)]\n{lines_text}\n\n"
-        "위 규칙대로 해설 DB용 JSON을 만들어줘."
+        f"[문제 번호] {problem_code or '(미입력)'}\n[단원] {chapter_name or '(미입력)'}\n"
+        f"[선생님 풀이 (줄별)]\n{lines_text}\n\n"
+        "위 규칙대로 정리해서 save_solution 도구로 제출해줘."
     )})
     client = anthropic.Anthropic(api_key=api_key)
     response = client.messages.create(
-        model=MODEL_NAME, max_tokens=2000, system=system,
+        model=MODEL_NAME, max_tokens=4000, system=system,
+        tools=[SAVE_SOLUTION_TOOL], tool_choice={"type": "tool", "name": "save_solution"},
         messages=[{"role": "user", "content": content}],
     )
-    raw = get_response_text(response).strip()
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
-    data = json.loads(cleaned[cleaned.index("{"): cleaned.rindex("}") + 1])
+    if getattr(response, "stop_reason", None) == "max_tokens":
+        raise ValueError("AI 답이 너무 길어서 잘렸어요. 문제 사진에 문제 하나만 보이게 잘라서 다시 시도해 주세요.")
+    tool_block = next((b for b in response.content if getattr(b, "type", "") == "tool_use"), None)
+    if tool_block is not None:
+        data = dict(tool_block.input)
+    else:  # 혹시 도구 대신 글로 답한 경우
+        raw = get_response_text(response).strip()
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
+        data = json.loads(cleaned[cleaned.index("{"): cleaned.rindex("}") + 1])
     data.setdefault("reference_steps", [])
     data.setdefault("pitfalls", [])
     data.setdefault("hint_questions", [])
@@ -136,9 +167,10 @@ def render_own_solution_maker():
         problem_file = st.file_uploader("1️⃣ 문제 사진", type=["jpg", "jpeg", "png"], key=f"{STATE}_prob")
         if problem_file:
             st.image(problem_file, width=360)
-        method = st.radio(
+        # st.radio는 앱 CSS에서 하단 탭바로 꾸며져 있어서(core/ui.py) 여기서는 선택 상자를 쓴다.
+        method = st.selectbox(
             "2️⃣ 내 풀이를 어떻게 줄까요?", ["📷 손글씨 풀이 사진", "✏️ 태블릿에 펜으로 풀기"],
-            horizontal=True, key=f"{STATE}_method",
+            key=f"{STATE}_method",
         )
         solution_lines = None
         if method.startswith("📷"):
@@ -170,11 +202,13 @@ def render_own_solution_maker():
                         data = structure_own_solution(
                             problem_file.getvalue() if problem_file else None,
                             problem_file.type if problem_file else None,
-                            solution_lines, chapter,
+                            solution_lines, chapter, code,
                         )
                     data["solution_lines"] = solution_lines
                     st.session_state[f"{STATE}_draft"] = data
                     st.rerun()
+                except ValueError as e:
+                    st.error(f"😥 {e}")
                 except Exception as e:
                     show_friendly_error(e, "😥 해설 초안을 만들지 못했어요. 다시 시도해 주세요.")
         return
