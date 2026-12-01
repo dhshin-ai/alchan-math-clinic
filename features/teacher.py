@@ -1,0 +1,628 @@
+"""👨‍🏫 선생님 대시보드·해설 DB 관리·선생님 모드 진입.
+
+(app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
+"""
+from datetime import datetime
+from utils.pdf_parser import extract_pdf_text
+from utils.pdf_parser import is_pdf_image_available
+from utils.pdf_parser import is_pdf_parser_available
+from utils.pdf_parser import is_scanned_pdf_text
+from utils.pdf_parser import parse_bulk_solutions
+from utils.pdf_parser import parse_scanned_solutions
+from utils.solution_db import list_registered_problems
+from utils.solution_db import save_problem_solution
+import anthropic
+import base64
+import hmac
+import json
+import re
+import streamlit as st
+import time
+from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, PASS_GRADE_LEVELS, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
+from core.data import _embedded_user, _iso_to_kst_label, fetch_pass_records_for_date, fetch_student_questions, generate_qr_png_bytes, upsert_daily_mission
+from core.ui import get_response_text, show_friendly_error
+from features.archive import _format_student_question_labels, _is_general_question
+
+def render_student_questions_dashboard_section():
+    """선생님 대시보드의 메인 섹션 - student_questions(🔍 오답 첨삭 + ❓ 질문 클리닉
+    통합 로그)를 최신순으로 보여준다.
+
+    총 건수/오답 첨삭/일반 질문 통계를 표 위에 st.metric 뱃지로 먼저 띄워서, 대시보드에
+    들어오는 순간 바로 한눈에 들어오게 한다(_is_general_question/_format_student_question_labels
+    로 두 종류를 구분).
+    """
+    sq_ok, sq_rows, sq_err = fetch_student_questions()
+    if not sq_ok:
+        show_friendly_error(sq_err, "😥 학생 질문/첨삭 기록을 불러오는 중 문제가 생겼어요.")
+        return
+    if not sq_rows:
+        st.info("아직 등록된 질문/첨삭 기록이 없습니다.")
+        return
+
+    general_count = sum(1 for row in sq_rows if _is_general_question(row))
+    review_count = len(sq_rows) - general_count
+
+    metric_c1, metric_c2, metric_c3 = st.columns(3)
+    metric_c1.metric("📊 총 기록", f"{len(sq_rows)}건")
+    metric_c2.metric("🔍 오답 첨삭", f"{review_count}건")
+    metric_c3.metric("💬 일반 질문", f"{general_count}건")
+
+    st.markdown("#### 📝 학생 질문/첨삭 기록 (최신순)")
+    table_rows = []
+    for row in sq_rows:
+        feature_label, problem_label = _format_student_question_labels(row)
+        table_rows.append({
+            "구분": feature_label,
+            "학생": row.get("student_name") or "익명 학생",
+            "문제번호": problem_label,
+            "시각": _iso_to_kst_label(row.get("created_at")),
+            "AI 피드백": (
+                (row.get("ai_feedback") or "")[:50] + "…"
+                if len(row.get("ai_feedback") or "") > 50 else (row.get("ai_feedback") or "-")
+            ),
+        })
+    st.dataframe(table_rows, use_container_width=True, hide_index=True)
+
+    st.markdown("##### 🔍 문항별 상세 보기 (사진·질문 내용·AI 답변)")
+    for row in sq_rows:
+        student = row.get("student_name") or "익명 학생"
+        feature_label, problem_label = _format_student_question_labels(row)
+        created_label = _iso_to_kst_label(row.get("created_at"))
+        with st.expander(f"👤 {student} · {feature_label} · {problem_label} · {created_label}"):
+            if row.get("image_url"):
+                st.image(row["image_url"], width=280)
+            st.markdown("**🙋 질문 내용**" if _is_general_question(row) else "**📝 OCR 텍스트**")
+            st.code(row.get("ocr_text") or "-")
+            st.markdown("**🤖 AI 답변**" if _is_general_question(row) else "**🤖 AI 피드백**")
+            st.markdown(row.get("ai_feedback") or "-")
+
+
+SOLUTION_CONVERTER_SYSTEM_PROMPT = (
+    "너는 수학 해설지를 정제하는 전문가다. 원장님이 붙여넣은 해설지 텍스트를 정확히 4단계의 "
+    "'정석 사고 단계'로 구조화하고, 학생들이 이 문제에서 자주 틀리는 함정(pitfalls)을 뽑아내라.\n"
+    "1단계: 핵심 성질 파악 (문제에서 주어진 조건으로부터 바로 도출되는 성질/정의)\n"
+    "2단계: 관계식 수립 (1단계를 바탕으로 세우는 방정식/부등식)\n"
+    "3단계: 식 전개/변형 (전개, 인수분해, 이항 등 대수적 변형 과정)\n"
+    "4단계: 계산 도출 (동류항 정리 등 최종 계산과 답)\n\n"
+    "반드시 아래 JSON 형식으로만 출력하라 (다른 설명, 머리말, 코드블록 표시 없이 JSON 그 자체만):\n"
+    "{\n"
+    '  "reference_steps": [\n'
+    '    {"step": 1, "title": "핵심 성질 파악", "content": "..."},\n'
+    '    {"step": 2, "title": "관계식 수립", "content": "..."},\n'
+    '    {"step": 3, "title": "식 전개/변형", "content": "..."},\n'
+    '    {"step": 4, "title": "계산 도출", "content": "..."}\n'
+    "  ],\n"
+    '  "pitfalls": ["...", "..."]\n'
+    "}"
+)
+
+
+def convert_solution_to_reference_steps(raw_solution_text):
+    """원장님이 '📚 해설 DB 관리'에 붙여넣은 해설지 텍스트를 4단계 정석 사고 단계 + 자주 틀리는
+    함정(JSON)으로 정제한다.
+
+    모델이 ```json 코드블록으로 감싸서 답하는 경우까지 방어적으로 벗겨내고 파싱한다. 파싱
+    실패 시 예외를 그대로 올려서, 호출하는 쪽(관리자 페이지)이 에러 메시지를 보여주고
+    원장님이 다시 시도하게 한다 - 이 단계는 사람이 검토/수정하는 초안 생성이라, 조용히
+    기본값으로 넘어가면 오히려 잘못된 해설이 그대로 저장될 위험이 있다.
+    """
+    client = anthropic.Anthropic(api_key=api_key)
+    response = client.messages.create(
+        model=MODEL_NAME,
+        max_tokens=1500,
+        system=SOLUTION_CONVERTER_SYSTEM_PROMPT,
+        messages=[{"role": "user", "content": f"다음 해설지를 정제해줘:\n\n{raw_solution_text}"}],
+    )
+    raw = get_response_text(response).strip()
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
+    return json.loads(cleaned)
+
+
+def _render_solution_db_single_tab():
+    """'✍️ 단건 수동 등록' 탭 - 문제 1개씩 해설지 텍스트를 붙여넣어 등록한다."""
+    info_c1, info_c2, info_c3 = st.columns(3)
+    with info_c1:
+        sdb_book_title = st.text_input("교재명", value="쎈 중3-2", key="sdb_book_title")
+    with info_c2:
+        sdb_problem_code = st.text_input("문제 번호", value="0353", key="sdb_problem_code")
+    with info_c3:
+        sdb_chapter_name = st.text_input("단원명", placeholder="예: 원과 직선", key="sdb_chapter_name")
+
+    raw_solution_text = st.text_area(
+        "해설지 텍스트 붙여넣기",
+        key="sdb_raw_solution_text",
+        height=140,
+        placeholder="해설지에서 복사한 텍스트를 그대로 붙여넣으세요.",
+    )
+
+    if st.button(
+        "✨ 정석 사고 단계로 자동 변환", key="sdb_convert_btn", disabled=not raw_solution_text.strip()
+    ):
+        if not api_key:
+            st.error("API 키가 설정되지 않았습니다.")
+        else:
+            with st.spinner("해설지를 정석 사고 단계로 정제하는 중입니다..."):
+                try:
+                    converted = convert_solution_to_reference_steps(raw_solution_text)
+                    st.session_state["_sdb_steps_pending"] = json.dumps(
+                        converted.get("reference_steps", []), ensure_ascii=False, indent=2
+                    )
+                    st.session_state["_sdb_pitfalls_pending"] = json.dumps(
+                        converted.get("pitfalls", []), ensure_ascii=False, indent=2
+                    )
+                    st.success("✅ 변환 완료! 아래 내용을 검토하고 필요하면 직접 수정해 주세요.")
+                    st.rerun()
+                except Exception as e:
+                    show_friendly_error(e, "😥 자동 변환 중 문제가 생겼어요. 원문을 다듬어 다시 시도해 주세요.")
+
+    # mission_text_input과 같은 이유로, 위젯이 이미 생성된 뒤에는 그 키의 session_state를
+    # 직접 바꿀 수 없다 - _sdb_*_pending에 적어두고 rerun하면 위젯 생성 '전'인 여기서 반영된다.
+    if "_sdb_steps_pending" in st.session_state:
+        st.session_state["sdb_steps_text"] = st.session_state.pop("_sdb_steps_pending")
+    if "_sdb_pitfalls_pending" in st.session_state:
+        st.session_state["sdb_pitfalls_text"] = st.session_state.pop("_sdb_pitfalls_pending")
+
+    steps_text = st.text_area(
+        "정석 사고 단계 (JSON, 검토/수정 가능)", key="sdb_steps_text", height=220,
+        placeholder='[{"step": 1, "title": "핵심 성질 파악", "content": "..."}, ...]',
+    )
+    pitfalls_text = st.text_area(
+        "자주 틀리는 함정 (JSON, 검토/수정 가능)", key="sdb_pitfalls_text", height=120,
+        placeholder='["...", "..."]',
+    )
+
+    if st.button("💾 DB에 정석 해설 등록", key="sdb_save_btn", type="primary", use_container_width=True):
+        if not sdb_book_title.strip() or not sdb_problem_code.strip():
+            st.warning("교재명과 문제 번호를 입력해 주세요.")
+        else:
+            try:
+                reference_steps = json.loads(steps_text) if steps_text.strip() else []
+                pitfalls = json.loads(pitfalls_text) if pitfalls_text.strip() else []
+            except Exception as e:
+                st.error(f"😥 JSON 형식이 올바르지 않아요: {e}")
+            else:
+                save_ok, save_err = save_problem_solution(
+                    sdb_book_title, sdb_problem_code, sdb_chapter_name, reference_steps, pitfalls
+                )
+                if save_ok:
+                    st.success(f"✅ {sdb_book_title} - {sdb_problem_code} 정석 해설을 등록했어요!")
+                    st.rerun()
+                else:
+                    st.error(f"😥 저장 중 문제가 생겼어요.\n\n상세 에러: {save_err}")
+
+
+def _render_solution_db_bulk_tab():
+    """'📄 PDF 대량 등록 (Bulk)' 탭 - 해설지 PDF 한 권을 통째로 올려 문항 단위로 쪼개서
+    한꺼번에 등록한다."""
+    st.caption("해설지 PDF를 통째로 올리면 문항별로 쪼개서 한꺼번에 DB에 등록할 수 있어요.")
+
+    bulk_c1, bulk_c2 = st.columns(2)
+    with bulk_c1:
+        bulk_book_title = st.text_input("교재명", value="쎈 중3-2", key="sdb_bulk_book_title")
+    with bulk_c2:
+        bulk_chapter_name = st.text_input("단원명", placeholder="예: 원과 직선", key="sdb_bulk_chapter_name")
+
+    if not is_pdf_parser_available() and not is_pdf_image_available():
+        st.warning(
+            "PDF 파싱 라이브러리(PyPDF2/pypdfium2)가 아직 이 환경에 설치되지 않았어요. "
+            "선생님에게 문의해 주세요."
+        )
+        return
+
+    uploaded_pdf = st.file_uploader("해설지 PDF 업로드", type=["pdf"], key="sdb_bulk_pdf")
+
+    if st.button(
+        "🚀 전체 문항 자동 추출 및 등록",
+        key="sdb_bulk_run_btn",
+        type="primary",
+        use_container_width=True,
+        disabled=not uploaded_pdf,
+    ):
+        if not api_key:
+            st.error("API 키가 설정되지 않았습니다.")
+        elif not bulk_book_title.strip():
+            st.warning("교재명을 입력해 주세요.")
+        else:
+            pdf_bytes = uploaded_pdf.getvalue()
+
+            # 1단계: 텍스트 추출을 먼저 시도해 보고, 페이지당 글자수가 너무 적으면
+            # (스캔본/이미지 PDF로 판단) 바로 Vision 모드로 전환한다.
+            pdf_text = ""
+            if is_pdf_parser_available():
+                try:
+                    pdf_text = extract_pdf_text(pdf_bytes)
+                except Exception:
+                    pdf_text = ""
+            is_scanned = is_scanned_pdf_text(pdf_text)
+
+            progress_bar = st.progress(0.0)
+
+            def _on_progress(done, total):
+                if total:
+                    progress_bar.progress(done / total)
+
+            problems = None
+            try:
+                if is_scanned:
+                    st.info("ℹ️ 스캔본(이미지) PDF가 감지되어 Vision AI 모드로 자동 전환하여 문항을 분석합니다...")
+                    if not is_pdf_image_available():
+                        st.error(
+                            "스캔본(이미지) PDF로 보이는데 Vision 변환 라이브러리(pypdfium2)가 "
+                            "설치되지 않아 처리할 수 없어요. 선생님에게 문의해 주세요."
+                        )
+                    else:
+                        st.caption("스캔본 모드는 처리 시간/비용 때문에 앞쪽 5페이지까지만 분석해요.")
+                        with st.spinner(
+                            "PDF를 이미지로 변환하고 Vision AI로 문항을 분석하는 중입니다. "
+                            "(시간이 다소 소요됩니다)..."
+                        ):
+                            problems = parse_scanned_solutions(
+                                pdf_bytes, MODEL_NAME, api_key, progress_callback=_on_progress,
+                            )
+                else:
+                    with st.spinner("PDF를 분석하여 문항별로 쪼개고 있습니다. (시간이 다소 소요됩니다)..."):
+                        problems = parse_bulk_solutions(
+                            pdf_text, MODEL_NAME, api_key, progress_callback=_on_progress,
+                        )
+            except Exception as e:
+                show_friendly_error(e, "😥 PDF 분석 중 문제가 생겼어요.")
+            progress_bar.empty()
+
+            if problems is not None:
+                if not problems:
+                    st.warning(
+                        "문항을 하나도 추출하지 못했어요. 문항 번호를 알아보기 어려운 화질이거나 "
+                        "해설 서식이 특이한 PDF일 수 있어요."
+                    )
+                else:
+                    st.success(f"✅ {len(problems)}개 문항을 추출했어요! 아래 목록을 확인하고 등록해 주세요.")
+                    st.session_state["_sdb_bulk_problems"] = problems
+                    st.session_state["_sdb_bulk_book_title"] = bulk_book_title
+                    st.session_state["_sdb_bulk_chapter_name"] = bulk_chapter_name
+
+    pending_problems = st.session_state.get("_sdb_bulk_problems")
+    if pending_problems:
+        st.markdown(f"##### 🔍 추출된 {len(pending_problems)}개 문항")
+        st.dataframe(
+            [
+                {
+                    "문제번호": p.get("problem_code", "-"),
+                    "단계 수": len(p.get("reference_steps") or []),
+                    "함정 수": len(p.get("pitfalls") or []),
+                }
+                for p in pending_problems
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+        with st.expander("JSON 원본 보기"):
+            st.code(json.dumps(pending_problems, ensure_ascii=False, indent=2), language="json")
+
+        if st.button(
+            f"💾 {len(pending_problems)}개 문항 전체 DB에 등록",
+            key="sdb_bulk_save_btn",
+            type="primary",
+            use_container_width=True,
+        ):
+            saved_book_title = st.session_state.get("_sdb_bulk_book_title", bulk_book_title)
+            saved_chapter_name = st.session_state.get("_sdb_bulk_chapter_name", bulk_chapter_name)
+            success_count = 0
+            failed = []
+            with st.spinner(f"{len(pending_problems)}개 문항을 등록하는 중입니다..."):
+                for problem in pending_problems:
+                    code = str(problem.get("problem_code", "")).strip()
+                    if not code:
+                        failed.append(("(번호 없음)", "problem_code가 비어 있어 건너뜀"))
+                        continue
+                    save_ok, save_err = save_problem_solution(
+                        saved_book_title, code, saved_chapter_name,
+                        problem.get("reference_steps", []), problem.get("pitfalls", []),
+                    )
+                    if save_ok:
+                        success_count += 1
+                    else:
+                        failed.append((code, save_err))
+
+            if failed:
+                st.warning(f"⚠️ {success_count}개 등록 완료, {len(failed)}개는 실패/건너뜀.")
+                with st.expander("실패/건너뜀 목록 보기"):
+                    for code, err in failed:
+                        st.caption(f"- {code}: {err}")
+            else:
+                st.success(f"✅ {success_count}개 문항을 모두 등록했어요!")
+            st.session_state.pop("_sdb_bulk_problems", None)
+            st.rerun()
+
+
+def render_solution_db_admin_section():
+    """원장님용 '📚 해설 DB 관리' - 교과과정 표준 해설을 등록/수정하고 현황을 확인한다.
+
+    등록된 해설은 손글씨 풀이 첨삭의 2단계 검증에서 '바이블'로 쓰인다
+    (app.py의 get_problem_solution()/format_reference_solution() 참고).
+    """
+    st.markdown("#### 📚 해설 DB 관리")
+    st.caption(
+        "교과과정 표준 해설을 등록해두면, 손글씨 첨삭에서 학생 풀이를 이 해설과 "
+        "대조해 더 정밀하게 채점해요. 등록 안 된 문제는 기존 방식으로 자동 전환돼요."
+    )
+
+    tab_single, tab_bulk = st.tabs(["✍️ 단건 수동 등록", "📄 PDF 대량 등록 (Bulk)"])
+    with tab_single:
+        _render_solution_db_single_tab()
+    with tab_bulk:
+        _render_solution_db_bulk_tab()
+
+    st.markdown("##### 📋 등록 현황")
+    registered = list_registered_problems()
+    if not registered:
+        st.info("아직 등록된 문제가 없어요.")
+    else:
+        st.dataframe(
+            [
+                {
+                    "교재명": row.get("book_title", "-"),
+                    "문제번호": row.get("problem_code", "-"),
+                    "단원명": row.get("chapter_name", "-"),
+                    "단계 수": len(row.get("reference_steps") or []),
+                    "함정 수": len(row.get("pitfalls") or []),
+                    "등록/수정": _iso_to_kst_label(row.get("updated_at") or row.get("created_at")),
+                }
+                for row in registered
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+
+def render_teacher_dashboard():
+    """학생들에게는 보이지 않는, 비밀번호로만 들어오는 선생님 전용 대시보드.
+
+    학생 화면은 480px 폰 폭으로 고정하지만, 이 관리자 화면은 표/여러 칼럼 폼을
+    다루는 데스크톱 도구라 그 제약이 오히려 방해가 된다. inject_custom_css()보다
+    늦게(이 함수가 호출되는 시점에) 적용되는 스타일이라 동일 우선순위(!important)
+    규칙 중 나중 것이 이긴다는 CSS 캐스케이드 규칙으로 폭을 다시 넓힌다.
+    """
+    st.markdown(
+        "<style>.main .block-container { max-width: 1100px !important; }</style>",
+        unsafe_allow_html=True,
+    )
+
+    # ==========================================
+    # 🛠️ DB 통신 상태 점검 - Supabase 연결/쓰기 정상 동작이 이미 확인됐으므로 평소에는
+    # 접어 두고, 나중에 다시 의심스러울 때만 펼쳐서 바로 재확인할 수 있게 둔다.
+    # ==========================================
+    with st.expander("🛠️ DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)"):
+        if st.button(
+            "🚨 DB 강제 연결 및 쓰기 테스트 (student_questions)",
+            type="primary",
+            key="teacher_db_force_test_btn",
+        ):
+            if not supabase:
+                st.error("🚨 Supabase Client 객체가 None입니다. Secrets 설정을 확인하세요.")
+            else:
+                try:
+                    res = (
+                        supabase.table("student_questions")
+                        .insert({
+                            "problem_code": "TEST-000",
+                            "ai_feedback": "선생님 모드 직접 테스트",
+                            "ocr_text": "연결 확인",
+                        })
+                        .execute()
+                    )
+                    st.success(f"✅ DB 쓰기 성공! 반환 데이터: {res.data}")
+                except Exception as e:
+                    st.error(f"❌ DB 통신 실패 에러 원문:\n{repr(e)}")
+
+    st.markdown("---")
+
+    top_c1, top_c2 = st.columns([4, 1])
+    with top_c1:
+        st.subheader("👨‍🏫 선생님 대시보드")
+        st.caption("학생별 질문 클리닉 대화 내역(사진 포함)과 PASS 기록을 한눈에 확인하세요.")
+    with top_c2:
+        if st.button("🔒 종료", use_container_width=True, key="teacher_dashboard_exit"):
+            st.session_state.teacher_mode = False
+            st.session_state.pop("teacher_pw_input", None)
+            st.rerun()
+
+    st.markdown("---")
+
+    render_student_questions_dashboard_section()
+
+    st.markdown("---")
+
+    st.markdown("#### 🚀 오늘의 개념 PASS 출제")
+    st.caption("학년을 고르고 미션 내용을 입력한 뒤 출제하면, 학생들이 찍고 들어올 QR코드가 바로 아래에 뜹니다.")
+
+    mission_grade_select = st.selectbox(
+        "① 대상 학년",
+        PASS_GRADE_LEVELS + [PASS_GRADE_CUSTOM_OPTION],
+        key="mission_grade_select",
+    )
+    mission_grade_custom = ""
+    if mission_grade_select == PASS_GRADE_CUSTOM_OPTION:
+        mission_grade_custom = st.text_input(
+            "학년 직접 입력", placeholder="예: 고1(신규반)", key="mission_grade_custom"
+        )
+
+    # mission_text_input 위젯이 생성된 '이후'(아래 사진 추출/출제 처리 코드)에는 그 키의
+    # session_state를 직접 바꿀 수 없다(Streamlit 제약) - 대신 _mission_text_pending에
+    # 적어두고 st.rerun()하면, 다음 실행에서 위젯이 생성되기 '전'인 바로 이 지점에서
+    # 안전하게 반영된다.
+    if "_mission_text_pending" in st.session_state:
+        st.session_state["mission_text_input"] = st.session_state.pop("_mission_text_pending")
+
+    mission_text = st.text_area(
+        "② 미션 내용",
+        key="mission_text_input",
+        height=100,
+        placeholder="예: 근의 공식 증명하기",
+    )
+
+    with st.expander("📸 ③ 칠판 판서 사진으로 채우기 (선택)"):
+        st.caption("칠판 사진을 올리고 'AI 추출'을 누르면 위 ② 미션 내용 칸이 자동으로 채워져요. 저장 전에 한 번 확인해 주세요!")
+        board_photo = st.file_uploader(
+            "오늘 칠판 판서 사진 업로드", type=["jpg", "jpeg", "png"], key="mission_board_photo"
+        )
+        if st.button("🔍 AI로 미션 내용 추출하기", key="mission_extract_btn", disabled=not board_photo):
+            if not api_key:
+                st.error("API 키가 설정되지 않았습니다.")
+            else:
+                client = anthropic.Anthropic(api_key=api_key)
+                photo_bytes = board_photo.getvalue()
+                with st.spinner("칠판 판서를 분석하는 중..."):
+                    try:
+                        response = client.messages.create(
+                            model=MODEL_NAME,
+                            max_tokens=400,
+                            messages=[{
+                                "role": "user",
+                                "content": [
+                                    {
+                                        "type": "image",
+                                        "source": {
+                                            "type": "base64",
+                                            "media_type": board_photo.type,
+                                            "data": base64.b64encode(photo_bytes).decode("utf-8"),
+                                        },
+                                    },
+                                    {
+                                        "type": "text",
+                                        "text": (
+                                            "이 칠판 판서 사진 속 핵심 수학 개념·공식·증명 포인트를 학생들의 "
+                                            "'오늘의 개념 PASS' 구술시험 범위로 쓸 수 있게 1~2문장으로 간결하게 "
+                                            "요약해라. 다른 설명 없이 요약 내용만 출력해라."
+                                        ),
+                                    },
+                                ],
+                            }],
+                        )
+                        extracted = get_response_text(response)
+                        st.session_state["_mission_text_pending"] = extracted
+                        st.success("✅ 칠판 판서에서 핵심 개념을 추출했어요! 위 ② 미션 내용을 확인하고 출제해 주세요.")
+                        st.rerun()
+                    except Exception as e:
+                        show_friendly_error(e, "😥 칠판 판서 분석 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.")
+
+    if st.button("🚀 ④ 출제 및 QR코드 생성", key="mission_submit_btn", use_container_width=True, type="primary"):
+        mission_grade = (
+            mission_grade_custom.strip()
+            if mission_grade_select == PASS_GRADE_CUSTOM_OPTION
+            else mission_grade_select
+        )
+        if mission_grade_select == PASS_GRADE_CUSTOM_OPTION and not mission_grade_custom.strip():
+            st.warning("직접 입력을 선택했다면 학년명을 입력해 주세요.")
+        elif not mission_text.strip():
+            st.warning("미션 내용을 입력해 주세요.")
+        else:
+            mission_ok, mission_err = upsert_daily_mission(mission_grade, mission_text)
+            if mission_ok:
+                st.session_state["quick_mission_just_set"] = {
+                    "grade": mission_grade,
+                    "mission": mission_text.strip(),
+                }
+                st.session_state["_mission_text_pending"] = ""
+                st.success(f"✅ {mission_grade} 미션을 출제했어요! 학생들에게 아래 QR코드를 보여주세요.")
+                st.rerun()
+            else:
+                st.error(f"😥 미션 저장 중 문제가 생겼어요.\n\n상세 에러: {mission_err}")
+
+    just_set = st.session_state.get("quick_mission_just_set")
+    if just_set:
+        st.info(f"📌 현재 출제: **{just_set['grade']} - {just_set['mission']}**")
+        app_url = st.secrets.get("APP_URL", "") or KAKAO_REDIRECT_URI
+        # ?tab=pass를 붙여야 학생이 QR을 찍었을 때 기본 화면이 아니라 바로
+        # '💮 개념 PASS' 탭으로 떨어진다 (app.py 상단의 query_params 감지 로직 참고).
+        qr_url = app_url + ("&tab=pass" if "?" in app_url else "?tab=pass")
+        qr_bytes = generate_qr_png_bytes(qr_url)
+        if qr_bytes:
+            qr_c1, qr_c2, qr_c3 = st.columns([1, 2, 1])
+            with qr_c2:
+                st.image(qr_bytes, use_container_width=True)
+            st.caption(f"📱 학생들이 이 QR을 카메라로 찍으면 바로 '개념 PASS' 화면으로 들어가요 → {qr_url}")
+        else:
+            st.warning(
+                "QR코드 생성 라이브러리(qrcode)가 아직 이 환경에 설치되지 않았어요. "
+                f"학생들에게 이 주소를 직접 알려주세요 → {qr_url}"
+            )
+
+    st.markdown("---")
+
+    st.markdown("#### 📊 개념 PASS 실시간 현황")
+    report_c1, report_c2 = st.columns([1, 1])
+    with report_c1:
+        report_date = st.date_input(
+            "날짜", value=datetime.now(KST).date(), key="pass_report_date"
+        )
+    with report_c2:
+        report_grade = st.selectbox(
+            "학년", ["전체"] + PASS_GRADE_LEVELS, key="pass_report_grade"
+        )
+
+    report_ok, report_rows, report_err = fetch_pass_records_for_date(
+        report_date.isoformat(), report_grade
+    )
+    if not report_ok:
+        show_friendly_error(report_err, "😥 PASS 현황을 불러오는 중 문제가 생겼어요.")
+    elif not report_rows:
+        st.info("조건에 맞는 PASS 기록이 없습니다.")
+    else:
+        st.caption(f"총 {len(report_rows)}건")
+        st.dataframe(
+            [
+                {
+                    "닉네임": _embedded_user(r).get("nickname") or "익명 학생",
+                    "학년": _embedded_user(r).get("pass_grade") or "-",
+                    "통과 시각": _iso_to_kst_label(r.get("created_at"), fmt="%H:%M"),
+                    "통과 미션": r.get("topic", "-"),
+                }
+                for r in report_rows
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+
+    st.markdown("---")
+    render_solution_db_admin_section()
+
+
+def render_teacher_entry_point():
+    """'👤 마이페이지' 화면 맨 아래의 은은한 선생님 모드 진입 지점.
+
+    태블릿/모바일 현장 테스트에서 사이드바를 열어 비밀번호를 입력하는 게 너무
+    불편하다는 피드백을 받아, 사이드바 대신 터치하기 쉬운 탭 화면 맨 아래로
+    옮겼다. 접힌 expander 자체가 "버튼"이고, 펼치면 비밀번호 입력 폼이 나온다.
+    """
+    st.markdown("---")
+    with st.expander("👨‍🏫 선생님 모드 진입"):
+        if not TEACHER_DASHBOARD_PASSWORD:
+            st.info("선생님 모드 비밀번호가 아직 설정되지 않았어요. Streamlit Secrets에 "
+                    "TEACHER_DASHBOARD_PASSWORD를 넣어 주세요.")
+            return
+
+        # 같은 접속(세션)에서 연속으로 틀리면 잠시 잠근다 - 비밀번호 무작위 대입 방지.
+        locked_until = st.session_state.get("teacher_login_locked_until", 0)
+        if time.time() < locked_until:
+            remain = int(locked_until - time.time()) // 60 + 1
+            st.error(f"비밀번호를 여러 번 틀려서 잠겼어요. 약 {remain}분 뒤에 다시 시도해 주세요.")
+            return
+
+        teacher_pw_input = st.text_input(
+            "비밀번호", type="password", key="teacher_pw_input"
+        )
+        if st.button("입장하기", key="teacher_mode_enter_btn", use_container_width=True):
+            if teacher_pw_input and hmac.compare_digest(
+                teacher_pw_input.encode("utf-8"), TEACHER_DASHBOARD_PASSWORD.encode("utf-8")
+            ):
+                st.session_state.teacher_login_fails = 0
+                st.session_state.teacher_mode = True
+                st.rerun()
+            else:
+                fails = st.session_state.get("teacher_login_fails", 0) + 1
+                st.session_state.teacher_login_fails = fails
+                if fails >= TEACHER_LOGIN_MAX_FAILS:
+                    st.session_state.teacher_login_fails = 0
+                    st.session_state.teacher_login_locked_until = time.time() + TEACHER_LOGIN_LOCK_SECONDS
+                    st.rerun()
+                st.error(f"비밀번호가 올바르지 않습니다. ({fails}/{TEACHER_LOGIN_MAX_FAILS})")
