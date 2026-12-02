@@ -10,9 +10,10 @@ from features.archive import render_question_archive_cards
 from core.explain_db import list_my_attempts
 from features.explain import render_class_picker
 from features.teacher import render_teacher_entry_point
+from features.wrong_notes import render_my_wrong_notes
 
 def render_my_page_tab():
-    render_page_header("person", "마이페이지", "내 설명 미션 기록과 오답노트를 모아 볼 수 있어요.", tone="alt")
+    render_page_header("person", "마이페이지", "내 오답노트와 설명 미션 기록을 모아 볼 수 있어요.", tone="alt")
 
     if not st.session_state.authenticated:
         render_login_required_gate("마이페이지")
@@ -38,10 +39,13 @@ def render_my_page_tab():
                 st.success(f"{st.session_state.pass_grade}로 바꿨어요!")
                 st.rerun()
 
+        render_my_wrong_notes()
+        st.markdown("---")
+
         render_my_explain_records()
         st.markdown("---")
 
-        st.markdown("##### 오답노트")
+        st.markdown("##### 질문·첨삭 기록")
         render_question_archive_cards()
 
     if st.session_state.authenticated:
