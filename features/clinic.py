@@ -114,32 +114,32 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
     uploaded_problem = None
     if with_solution_uploader:
         if st.session_state.upload_mode is None:
-            # View A: 방식 선택 화면 - 모바일 앱처럼 큰 버튼 2개 중 하나를 고르게 한다.
-            st.markdown("##### 어떻게 풀었나요? 방식을 선택해 주세요👇")
-            mode_c1, mode_c2 = st.columns(2)
-            with mode_c1:
-                if st.button(
-                    "📖 문제집에 바로 풀었어요", use_container_width=True, key=f"{state_prefix}_mode_single_btn"
-                ):
-                    st.session_state.upload_mode = "single"
-                    st.rerun()
-            with mode_c2:
-                if st.button(
-                    "📝 연습장에 따로 풀었어요", use_container_width=True, key=f"{state_prefix}_mode_dual_btn"
-                ):
-                    st.session_state.upload_mode = "dual"
-                    st.rerun()
-            st.caption("☝️ 종이에 **이미 푼 풀이**는 사진으로 올려 주세요.")
-            st.markdown("##### 아직 안 풀었다면? 👇")
+            # View A: 방식 선택 화면 - 시안의 단계 카드처럼 아이콘 + 제목 + 한 줄 설명.
+            # (.choice-card 모양은 core/ui.py의 CSS가 key 이름으로 입힌다)
+            st.markdown("##### 어떻게 풀었나요?")
             if st.button(
-                "✏️ 태블릿에서 처음부터 풀래요", use_container_width=True, key=f"{state_prefix}_mode_pen_btn"
+                "**문제집에 바로 풀었어요**  \n문제 옆 풀이까지 사진 한 장",
+                icon=":material/menu_book:", use_container_width=True, key=f"{state_prefix}_mode_single_btn",
+            ):
+                st.session_state.upload_mode = "single"
+                st.rerun()
+            if st.button(
+                "**연습장에 따로 풀었어요**  \n문제 사진 + 풀이 사진 두 장",
+                icon=":material/description:", use_container_width=True, key=f"{state_prefix}_mode_dual_btn",
+            ):
+                st.session_state.upload_mode = "dual"
+                st.rerun()
+            st.markdown("##### 아직 안 풀었다면?")
+            if st.button(
+                "**태블릿에서 처음부터 풀래요**  \n문제를 보면서 한 줄씩, 글씨를 더 정확하게 읽어요",
+                icon=":material/stylus:", use_container_width=True, key=f"{state_prefix}_mode_pen_btn",
             ):
                 st.session_state.upload_mode = "pen"
                 st.rerun()
-            st.caption("문제를 보면서 태블릿에 한 줄씩 풀면, 손글씨를 사진보다 훨씬 정확하게 읽어요.")
         else:
             # View B: 선택한 방식에 맞는 업로드 화면.
-            if st.button("🔙 다른 방식으로 선택하기", key=f"{state_prefix}_mode_back_btn"):
+            if st.button("다른 방식으로 선택하기", icon=":material/arrow_back:", type="tertiary",
+                         key=f"{state_prefix}_mode_back_btn"):
                 st.session_state.upload_mode = None
                 st.session_state.pop(f"{state_prefix}_ocr_draft", None)
                 st.session_state.pop(f"{state_prefix}_ocr_edit_area", None)
@@ -445,7 +445,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
         crop_c1, crop_c2 = st.columns(2)
         with crop_c1:
             if st.button(
-                "✅ 이 영역으로 판독 시작", use_container_width=True, type="primary",
+                "이 영역으로 판독 시작", icon=":material/check:", use_container_width=True, type="primary",
                 key=f"{state_prefix}_crop_confirm_btn",
             ):
                 crop_buf = io.BytesIO()
@@ -458,7 +458,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 )
         with crop_c2:
             if st.button(
-                "⏭️ 자르지 않고 전체 사진 그대로", use_container_width=True,
+                "자르지 않고 전체 사진 그대로", icon=":material/fullscreen:", use_container_width=True,
                 key=f"{state_prefix}_crop_skip_btn",
             ):
                 st.session_state.pop(crop_key, None)
@@ -502,7 +502,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             st.caption("(미리볼 수식이 없어요 - 위 텍스트를 LaTeX 형식으로 적어주세요)")
 
         if st.button(
-            f"✨ 이 수식으로 {get_branding()['tutor_name']} 첨삭 시작",
+            f"이 수식으로 {get_branding()['tutor_name']} 첨삭 시작", icon=":material/auto_awesome:",
             use_container_width=True,
             type="primary",
             key=f"{state_prefix}_ocr_confirm_btn",
@@ -594,17 +594,17 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
         btn_col1, btn_col2, btn_col3 = st.columns(3)
 
         with btn_col1:
-            if st.button("💡 다음 힌트만 살짝", use_container_width=True, key=f"{state_prefix}_hint_btn"):
+            if st.button("다음 힌트만 살짝", icon=":material/lightbulb:", use_container_width=True, key=f"{state_prefix}_hint_btn"):
                 st.session_state[messages_key].append({"role": "user", "content": "다음 단계로 넘어가는 힌트만 살짝 알려줘."})
                 st.rerun()
 
         with btn_col2:
-            if st.button("🔓 80% 풀이 바로 보기", use_container_width=True, key=f"{state_prefix}_80_btn"):
+            if st.button("80% 풀이 바로 보기", icon=":material/visibility:", use_container_width=True, key=f"{state_prefix}_80_btn"):
                 st.session_state[messages_key].append({"role": "user", "content": "진짜 모르겠어. 날 괴롭히지 말고 풀이의 80%를 시원하게 바로 보여줘!"})
                 st.rerun()
 
         with btn_col3:
-            if st.button("📝 유사문제 연습하기", use_container_width=True, key=f"{state_prefix}_similar_btn"):
+            if st.button("유사문제 연습하기", icon=":material/edit_note:", use_container_width=True, key=f"{state_prefix}_similar_btn"):
                 st.session_state[messages_key].append({"role": "user", "content": "이 개념을 쓰는 비슷한 다른 문제로 연습해보고 싶어."})
                 st.rerun()
 

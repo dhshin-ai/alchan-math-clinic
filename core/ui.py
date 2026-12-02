@@ -661,6 +661,60 @@ def inject_custom_css():
         border-radius: 16px !important;
         box-shadow: none !important;
     }
+
+    /* 버튼 아이콘(Material) 정렬·크기 */
+    [data-testid^="stBaseButton"] [data-testid="stIconMaterial"] { font-size: 1.25rem !important; }
+    [data-testid^="stBaseButton-primary"] { min-height: 3.4rem !important; border-radius: 16px !important; font-size: 1.02rem !important; }
+    [data-testid^="stBaseButton-tertiary"] { color: var(--c-teal-dark) !important; font-weight: 700 !important; min-height: 2.75rem !important; padding-left: 0 !important; }
+    [data-testid^="stBaseButton-tertiary"] p { font-weight: 700 !important; }
+
+    /* 🃏 선택 카드 버튼 (방식 선택) - 시안의 단계 카드 모양 */
+    [class*="_mode_single_btn"] button, [class*="_mode_dual_btn"] button, [class*="_mode_pen_btn"] button {
+        min-height: 4.6rem !important;
+        padding: 0.85rem 1rem !important;
+        border-radius: 16px !important;
+        border: 1px solid var(--c-line) !important;
+        background: #FFFFFF !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+    }
+    [class*="_mode_single_btn"] button:hover, [class*="_mode_dual_btn"] button:hover, [class*="_mode_pen_btn"] button:hover {
+        border-color: var(--c-teal) !important;
+        background: #FFFFFF !important;
+    }
+    [class*="_mode_single_btn"] button > div, [class*="_mode_dual_btn"] button > div, [class*="_mode_pen_btn"] button > div {
+        flex: 1 1 auto !important; width: 100% !important; margin: 0 !important;
+        display: flex !important; justify-content: flex-start !important;
+    }
+    [class*="_mode_single_btn"] [data-testid="stMarkdownContainer"],
+    [class*="_mode_dual_btn"] [data-testid="stMarkdownContainer"],
+    [class*="_mode_pen_btn"] [data-testid="stMarkdownContainer"] { text-align: left !important; flex: 1 1 auto; }
+    [class*="_mode_single_btn"] button > div > span, [class*="_mode_dual_btn"] button > div > span, [class*="_mode_pen_btn"] button > div > span {
+        display: flex !important; align-items: center !important; gap: 0.85rem !important; width: 100%;
+    }
+    [class*="_mode_single_btn"] [data-testid="stIconMaterial"],
+    [class*="_mode_dual_btn"] [data-testid="stIconMaterial"],
+    [class*="_mode_pen_btn"] [data-testid="stIconMaterial"] {
+        flex: none;
+        width: 2.6rem; height: 2.6rem; border-radius: 50%;
+        display: inline-flex !important; align-items: center; justify-content: center;
+        background: var(--c-teal-soft); color: var(--c-teal-dark) !important; font-size: 1.35rem !important;
+    }
+    /* 아이콘을 감싼 칸이 16px로 고정돼 있어서 동그라미가 밖으로 삐져나오던 것 보정 */
+    [class*="_mode_single_btn"] span:has(> [data-testid="stIconMaterial"]),
+    [class*="_mode_dual_btn"] span:has(> [data-testid="stIconMaterial"]),
+    [class*="_mode_pen_btn"] span:has(> [data-testid="stIconMaterial"]) {
+        width: auto !important; height: auto !important; flex: none !important;
+        margin-right: 0.65rem !important;
+    }
+    [class*="_mode_pen_btn"] [data-testid="stIconMaterial"] { background: var(--c-indigo-soft); color: var(--c-navy) !important; }
+    [class*="_mode_single_btn"] p, [class*="_mode_dual_btn"] p, [class*="_mode_pen_btn"] p {
+        text-align: left !important; margin: 0 !important;
+        font-size: 0.84rem !important; font-weight: 400 !important; color: var(--c-muted) !important; line-height: 1.5 !important;
+    }
+    [class*="_mode_single_btn"] p strong, [class*="_mode_dual_btn"] p strong, [class*="_mode_pen_btn"] p strong {
+        font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important;
+    }
     </style>
     """,
         unsafe_allow_html=True,

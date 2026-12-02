@@ -24,7 +24,7 @@ def render_my_page_tab():
             grade_label = st.session_state.pass_grade or "아직 선택 안 함"
             st.caption(f"🎓 개념 PASS 반/학년: **{grade_label}**")
         with grade_c2:
-            if st.button("✏️ 변경하기", key="mypage_change_grade_btn", use_container_width=True):
+            if st.button("변경하기", icon=":material/edit:", key="mypage_change_grade_btn", use_container_width=True):
                 st.session_state["_show_grade_picker_in_mypage"] = not st.session_state.get(
                     "_show_grade_picker_in_mypage", False
                 )
