@@ -218,34 +218,9 @@ def apply_student_login(kakao_id, nickname):
     st.session_state.authenticated = True
 
 
-# ==========================================
-# 🔐 로그인 유지 - 브라우저에 저장해 둔 서명 토큰으로 로그인 되살리기 (core/remember.py)
-# 새로고침·화면 꺼짐·앱 재배포 때마다 다시 로그인하지 않게 한다. 처음 한순간은 저장소 값이
-# 아직 안 와서 None이고, 값이 오면 Streamlit이 다시 그리면서 여기서 복원된다.
-# ==========================================
-_stored_logins = sync_browser_store()
-if _stored_logins is not None and not st.session_state.get("_remember_checked"):
-    st.session_state["_remember_checked"] = True
-    _restored = False
-    if not st.session_state.teacher_mode and _stored_logins.get(TEACHER_SLOT):
-        if restore_teacher(_stored_logins[TEACHER_SLOT]):
-            _restored = True
-        else:
-            forget_teacher()
-    if not st.session_state.authenticated and _stored_logins.get(STUDENT_SLOT):
-        _who = student_from_token(_stored_logins[STUDENT_SLOT])
-        if _who:
-            apply_student_login(*_who)
-            _restored = True
-        else:
-            forget_student()
-    if _restored:
-        st.rerun()
-
-if st.session_state.teacher_mode:
-    render_teacher_dashboard()
-    st.stop()
-
+# ⚠️ 카카오 콜백은 아래 '로그인 유지' 저장소 컴포넌트보다 먼저 처리해야 한다.
+# 컴포넌트가 브라우저에서 값을 보내면 Streamlit이 진행 중인 실행을 끊고 다시 시작하는데,
+# 그 순간이 카카오 일회용 인가 코드를 토큰으로 바꾸는 중이면 코드는 이미 지워졌고 로그인은 사라진다.
 # ==========================================
 # 🔐 카카오 로그인 콜백 처리
 # (인가 코드(code) → 액세스 토큰 → 닉네임/고유 회원번호 조회)
@@ -287,6 +262,34 @@ if not st.session_state.authenticated and "error" in st.query_params:
     st.session_state.kakao_login_error = "카카오 로그인이 취소되었습니다."
     st.rerun()
 
+
+# ==========================================
+# 🔐 로그인 유지 - 브라우저에 저장해 둔 서명 토큰으로 로그인 되살리기 (core/remember.py)
+# 새로고침·화면 꺼짐·앱 재배포 때마다 다시 로그인하지 않게 한다. 처음 한순간은 저장소 값이
+# 아직 안 와서 None이고, 값이 오면 Streamlit이 다시 그리면서 여기서 복원된다.
+# ==========================================
+_stored_logins = sync_browser_store()
+if _stored_logins is not None and not st.session_state.get("_remember_checked"):
+    st.session_state["_remember_checked"] = True
+    _restored = False
+    if not st.session_state.teacher_mode and _stored_logins.get(TEACHER_SLOT):
+        if restore_teacher(_stored_logins[TEACHER_SLOT]):
+            _restored = True
+        else:
+            forget_teacher()
+    if not st.session_state.authenticated and _stored_logins.get(STUDENT_SLOT):
+        _who = student_from_token(_stored_logins[STUDENT_SLOT])
+        if _who:
+            apply_student_login(*_who)
+            _restored = True
+        else:
+            forget_student()
+    if _restored:
+        st.rerun()
+
+if st.session_state.teacher_mode:
+    render_teacher_dashboard()
+    st.stop()
 
 # 🏫 로그인했는데 아직 학원이 정해지지 않은 학생은 학원 코드부터 받는다.
 if render_academy_join_gate():
