@@ -145,7 +145,7 @@ def _render_solution_db_single_tab():
     )
 
     if st.button(
-        "✨ 정석 사고 단계로 자동 변환", key="sdb_convert_btn", disabled=not raw_solution_text.strip()
+        "정석 사고 단계로 자동 변환", icon=":material/auto_awesome:", key="sdb_convert_btn", disabled=not raw_solution_text.strip()
     ):
         if not api_key:
             st.error("API 키가 설정되지 않았습니다.")
@@ -180,7 +180,7 @@ def _render_solution_db_single_tab():
         placeholder='["...", "..."]',
     )
 
-    if st.button("💾 DB에 정석 해설 등록", key="sdb_save_btn", type="primary", use_container_width=True):
+    if st.button("DB에 정석 해설 등록", icon=":material/save:", key="sdb_save_btn", type="primary", use_container_width=True):
         if not sdb_book_title.strip() or not sdb_problem_code.strip():
             st.warning("교재명과 문제 번호를 입력해 주세요.")
         else:
@@ -221,7 +221,7 @@ def _render_solution_db_bulk_tab():
     uploaded_pdf = st.file_uploader("해설지 PDF 업로드", type=["pdf"], key="sdb_bulk_pdf")
 
     if st.button(
-        "🚀 전체 문항 자동 추출 및 등록",
+        "전체 문항 자동 추출 및 등록", icon=":material/rocket_launch:",
         key="sdb_bulk_run_btn",
         type="primary",
         use_container_width=True,
@@ -308,7 +308,7 @@ def _render_solution_db_bulk_tab():
             st.code(json.dumps(pending_problems, ensure_ascii=False, indent=2), language="json")
 
         if st.button(
-            f"💾 {len(pending_problems)}개 문항 전체 DB에 등록",
+            f"{len(pending_problems)}개 문항 전체 DB에 등록", icon=":material/save:",
             key="sdb_bulk_save_btn",
             type="primary",
             use_container_width=True,
@@ -425,7 +425,7 @@ def render_teacher_dashboard():
     # 학원 선생님 계정인데 학원 정보를 못 찾으면 다른 학원 기록이 섞여 보일 수 있으므로 막는다.
     if not owner and not teacher_academy_id():
         st.error("학원 정보를 확인할 수 없어요. 총괄 관리자에게 문의해 주세요.")
-        if st.button("🔒 종료", key="teacher_dashboard_exit_noacademy"):
+        if st.button("종료", icon=":material/logout:", key="teacher_dashboard_exit_noacademy"):
             logout_teacher()
             st.rerun()
         return
@@ -489,7 +489,7 @@ def render_teacher_dashboard():
         who = "총괄 관리자" if owner else f"{st.session_state.get('teacher_name') or ''} 선생님"
         st.caption(f"{who}로 들어왔어요. 학생별 질문 클리닉 대화 내역(사진 포함)과 PASS 기록을 한눈에 확인하세요.")
     with top_c2:
-        if st.button("🔒 종료", use_container_width=True, key="teacher_dashboard_exit"):
+        if st.button("종료", icon=":material/logout:", use_container_width=True, key="teacher_dashboard_exit"):
             logout_teacher()
             st.rerun()
 
@@ -572,7 +572,7 @@ def render_teacher_dashboard():
                     except Exception as e:
                         show_friendly_error(e, "😥 칠판 판서 분석 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.")
 
-    if st.button("🚀 ④ 출제 및 QR코드 생성", key="mission_submit_btn", use_container_width=True, type="primary"):
+    if st.button("④ 출제 및 QR코드 생성", icon=":material/qr_code_2:", key="mission_submit_btn", use_container_width=True, type="primary"):
         mission_grade = (
             mission_grade_custom.strip()
             if mission_grade_select == PASS_GRADE_CUSTOM_OPTION

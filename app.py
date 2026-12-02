@@ -49,7 +49,7 @@ if getattr(sys, "_alchan_code_version", None) not in (None, _code_version):
                 del sys.modules[_name]
 sys._alchan_code_version = _code_version
 
-from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, supabase
+from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supabase
 from core.academy import render_academy_join_gate
 from core.branding import get_branding, remember_academy_from_url
 from core.data import exchange_kakao_code, load_student_data, persist_current_student
@@ -158,23 +158,11 @@ if st.query_params.get("tab") == "pass":
 
 st.markdown(
     f"""
-    <div style="
-        background: linear-gradient(135deg, #EEF1FB, #E3F2F1);
-        border: 1px solid rgba(58, 68, 154, 0.12);
-        border-radius: 20px;
-        padding: 1.3rem 1.5rem;
-        margin-bottom: 1rem;
-    ">
-        <div style="font-size: 1.45rem; font-weight: 900; color: #3A449A; letter-spacing: -0.01em;">
-            👩‍🏫 {html.escape(BRAND['app_title'])}
-        </div>
-        <div style="font-size: 0.82rem; font-weight: 600; color: #64748B; margin-top: 0.35rem; line-height: 1.5;">
-            빈틈없는 오답 분석부터 완벽한 실전 대비까지, 나만의 맞춤 수학 솔루션
-        </div>
-        <div style="font-size: 0.86rem; color: #475569; margin-top: 0.7rem; line-height: 1.5;">
-            {html.escape(BRAND['welcome_text'])}
-        </div>
-    </div>
+    <header class="app-hero">
+        <p class="app-hero-date">{html.escape(get_today_kst_label())}</p>
+        <h1 class="app-hero-title">{html.escape(BRAND['app_title'])}</h1>
+        <p class="app-hero-text">{html.escape(BRAND['welcome_text'])}</p>
+    </header>
     """,
     unsafe_allow_html=True,
 )

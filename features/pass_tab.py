@@ -457,7 +457,7 @@ def render_pass_tab():
             )
 
         if st.button(
-            "🚀 PASS 도전하기",
+            "PASS 도전하기", icon=":material/rocket_launch:",
             key="pass_start_btn",
             use_container_width=True,
             type="primary",
@@ -493,7 +493,7 @@ def render_pass_tab():
         with top_c1:
             st.markdown(f"#### 📘 도전 단원: **{st.session_state.pass_topic}**")
         with top_c2:
-            if st.button("🔄 다른 단원 도전", key="pass_reset_btn", use_container_width=True):
+            if st.button("다른 단원 도전", icon=":material/refresh:", key="pass_reset_btn", use_container_width=True):
                 st.session_state.pass_topic = None
                 st.session_state.pass_messages = []
                 st.session_state.pass_completed = False
@@ -593,7 +593,7 @@ def render_pass_tab():
                 unsafe_allow_html=True,
             )
             if st.button(
-                "🔄 다시 도전하기", key="pass_fail_retry_btn", use_container_width=True, type="primary"
+                "다시 도전하기", icon=":material/refresh:", key="pass_fail_retry_btn", use_container_width=True, type="primary"
             ):
                 st.session_state.pass_topic = None
                 st.session_state.pass_messages = []
@@ -620,7 +620,7 @@ def render_pass_tab():
                     label_visibility="collapsed",
                 )
                 pass_submitted = st.form_submit_button(
-                    "💮 미션 제출하고 검사받기",
+                    "미션 제출하고 검사받기", icon=":material/task_alt:",
                     use_container_width=True,
                     type="primary",
                 )

@@ -214,7 +214,7 @@ def render_own_solution_maker():
                 "내 손글씨 풀이 사진 (단계별 풀이 노트 그대로 찍어도 돼요)",
                 type=["jpg", "jpeg", "png"], key=f"{STATE}_sol",
             )
-            if sol_file and st.button("✨ 해설 초안 만들기", type="primary", key=f"{STATE}_go_photo"):
+            if sol_file and st.button("해설 초안 만들기", icon=":material/auto_awesome:", type="primary", key=f"{STATE}_go_photo"):
                 with st.spinner("내 풀이를 읽는 중..."):
                     solution_img = (preprocess_handwriting_photo(sol_file.getvalue()), "image/jpeg")
                     solution_lines = _read_photo_lines(sol_file.getvalue())
@@ -282,7 +282,7 @@ def render_own_solution_maker():
                 st.markdown(f"**{row.get('단계')}단계 · {row.get('제목') or ''}**  \n{row.get('설명')}")
 
     b1, b2 = st.columns([2, 1])
-    if b1.button("✅ 검수 완료 · 자체 해설로 저장", type="primary", use_container_width=True, key=f"{STATE}_save"):
+    if b1.button("검수 완료 · 자체 해설로 저장", icon=":material/check:", type="primary", use_container_width=True, key=f"{STATE}_save"):
         reference_steps = [
             {"step": i + 1, "title": (r.get("제목") or "").strip(), "content": (r.get("설명") or "").strip()}
             for i, r in enumerate(row for row in steps if (row.get("설명") or "").strip())
@@ -304,6 +304,6 @@ def render_own_solution_maker():
                 st.session_state.pop(f"{STATE}_draft", None)
             else:
                 st.error(f"😥 저장하지 못했어요: {err}")
-    if b2.button("🔄 처음부터 다시", use_container_width=True, key=f"{STATE}_reset"):
+    if b2.button("처음부터 다시", icon=":material/restart_alt:", use_container_width=True, key=f"{STATE}_reset"):
         _reset()
         st.rerun()

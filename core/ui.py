@@ -465,6 +465,256 @@ def inject_custom_css():
             row-gap: 16px;
         }
     }
+
+    /* ==========================================================
+       🎨 디자인 시스템 (2026-12 리뉴얼) - '설명하기 훈련' 시안과 같은 모양
+       흰 카드 + 얇은 회색 테두리 + 둥근 모서리, 청록(주 버튼)·남색(제목)·주황(강조).
+       위의 기존 규칙보다 뒤에 있어서 같은 대상이면 이쪽이 이긴다.
+       ========================================================== */
+    :root {
+        --c-navy: #2B3380;
+        --c-teal: #00A19D;
+        --c-teal-dark: #00756F;
+        --c-teal-soft: #E0F5F4;
+        --c-ink: #1F2937;
+        --c-muted: #4B5563;
+        --c-line: #E5E7EB;
+        --c-line-strong: #D1D5DB;
+        --c-bg: #F8FAFC;
+        --c-amber: #F59E0B;
+        --c-amber-soft: #FFF7ED;
+        --c-amber-ink: #92400E;
+        --c-indigo-soft: #EEF0FB;
+        --c-red-soft: #FEF2F2;
+        --c-red-ink: #991B1B;
+    }
+    .stApp { background-color: var(--c-bg); color: var(--c-ink); }
+
+    /* 제목: 남색, 굵게 */
+    h1, h2, h3 { color: var(--c-navy) !important; letter-spacing: -0.01em; }
+    h1 { font-weight: 900 !important; }
+    h2, h3 { font-weight: 800 !important; }
+    h4, h5, h6 { color: var(--c-ink) !important; font-weight: 700 !important; }
+    [data-testid="stCaptionContainer"], .stCaption { color: var(--c-muted) !important; }
+
+    /* 첫 화면 머리말 (app.py의 .app-hero) */
+    .app-hero { padding: 0.4rem 0.1rem 1rem; }
+    .app-hero-date { margin: 0; font-size: 0.82rem; font-weight: 500; color: var(--c-muted); }
+    .app-hero-title { margin: 0.25rem 0 0; font-size: 1.6rem; line-height: 1.25; font-weight: 900; color: var(--c-navy); letter-spacing: -0.02em; }
+    .app-hero-text { margin: 0.45rem 0 0; font-size: 0.92rem; line-height: 1.55; color: var(--c-muted); }
+
+    /* 버튼: 주 버튼 = 청록 꽉 찬 버튼, 보조 버튼 = 흰 바탕 + 테두리 */
+    [data-testid^="stBaseButton-primary"] {
+        background: var(--c-teal) !important;
+        border: 0 !important;
+        color: #FFFFFF !important;
+        border-radius: 14px !important;
+        min-height: 3rem !important;
+        font-weight: 700 !important;
+        box-shadow: none !important;
+    }
+    [data-testid^="stBaseButton-primary"]:hover { background: var(--c-teal-dark) !important; }
+    [data-testid^="stBaseButton-secondary"] {
+        background: #FFFFFF !important;
+        border: 1px solid var(--c-line-strong) !important;
+        color: #374151 !important;
+        border-radius: 14px !important;
+        min-height: 2.9rem !important;
+        font-weight: 700 !important;
+        box-shadow: none !important;
+    }
+    [data-testid^="stBaseButton-secondary"]:hover {
+        border-color: var(--c-teal) !important;
+        color: var(--c-teal-dark) !important;
+        background: #FFFFFF !important;
+    }
+    [data-testid^="stBaseButton"] p { font-weight: 700 !important; }
+
+    /* 입력칸: 둥근 모서리 + 청록 포커스 */
+    [data-baseweb="input"], [data-baseweb="textarea"], [data-baseweb="select"] > div,
+    [data-testid="stDateInput"] [data-baseweb="input"] {
+        border-radius: 12px !important;
+        border: 1px solid var(--c-line-strong) !important;
+        background: #FFFFFF !important;
+    }
+    [data-baseweb="input"]:focus-within, [data-baseweb="textarea"]:focus-within,
+    [data-baseweb="select"] > div:focus-within {
+        border-color: var(--c-teal) !important;
+        box-shadow: 0 0 0 3px var(--c-teal-soft) !important;
+    }
+    [data-testid="stWidgetLabel"] p { font-weight: 700 !important; color: #374151 !important; font-size: 0.88rem !important; }
+
+    /* 접는 상자(expander) = 흰 카드 */
+    [data-testid="stExpander"] details {
+        background: #FFFFFF !important;
+        border: 1px solid var(--c-line) !important;
+        border-radius: 16px !important;
+    }
+    [data-testid="stExpander"] summary { padding-top: 0.85rem !important; padding-bottom: 0.85rem !important; }
+    [data-testid="stExpander"] summary p { font-weight: 700 !important; color: var(--c-ink) !important; }
+
+    /* 사진 올리기 = 점선 카드 */
+    [data-testid="stFileUploader"] { background: transparent !important; padding: 0 !important; }
+    [data-testid="stFileUploaderDropzone"] {
+        background: #FFFFFF !important;
+        border: 1px dashed #9CA3AF !important;
+        border-radius: 16px !important;
+    }
+
+    /* 알림 상자: 왼쪽 굵은 선 없이 부드러운 색 카드 */
+    [data-testid="stAlertContainer"] { border-radius: 14px !important; border: 1px solid transparent !important; }
+    [data-testid="stAlertContentInfo"] { color: var(--c-navy) !important; }
+    [data-testid="stAlertContainer"]:has([data-testid="stAlertContentInfo"]) { background: var(--c-indigo-soft) !important; }
+    [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]) { background: var(--c-teal-soft) !important; }
+    [data-testid="stAlertContentSuccess"] { color: #00564F !important; }
+    [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]) { background: var(--c-amber-soft) !important; border-color: var(--c-amber) !important; }
+    [data-testid="stAlertContentWarning"] { color: var(--c-amber-ink) !important; }
+    [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]) { background: var(--c-red-soft) !important; }
+    [data-testid="stAlertContentError"] { color: var(--c-red-ink) !important; }
+
+    /* 탭: 회색 트랙 위 흰 알약 (시안의 '말로 하기/글로 쓰기'와 같은 모양) */
+    [data-testid="stTabs"] [role="tablist"] {
+        background: var(--c-line);
+        border-radius: 14px;
+        padding: 4px;
+        gap: 4px;
+    }
+    [data-testid="stTabs"] [role="tab"] {
+        border-radius: 10px !important;
+        padding: 0.45rem 0.8rem !important;
+        min-height: 2.6rem;
+        background: transparent;
+    }
+    [data-testid="stTabs"] [role="tab"] p { font-weight: 600 !important; color: var(--c-muted) !important; }
+    [data-testid="stTabs"] [role="tab"][aria-selected="true"] { background: #FFFFFF !important; }
+    [data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color: var(--c-navy) !important; font-weight: 800 !important; }
+    [data-baseweb="tab-highlight"], [data-baseweb="tab-border"] { display: none !important; }
+
+    /* 숫자 카드(metric) */
+    [data-testid="stMetric"] {
+        background: #FFFFFF;
+        border: 1px solid var(--c-line);
+        border-radius: 16px;
+        padding: 0.85rem 1rem;
+    }
+    [data-testid="stMetricValue"] { color: var(--c-ink) !important; font-weight: 900 !important; }
+
+    /* 표 */
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+        border: 1px solid var(--c-line);
+        border-radius: 14px;
+        overflow: hidden;
+    }
+
+    /* 대화 말풍선 */
+    [data-testid="stChatMessage"] {
+        background: #FFFFFF !important;
+        border: 1px solid var(--c-line) !important;
+        border-radius: 16px !important;
+        padding: 0.8rem 0.9rem !important;
+    }
+    [data-testid="stChatInput"] > div {
+        border-radius: 16px !important;
+        border: 1px solid var(--c-line-strong) !important;
+        background: #FFFFFF !important;
+    }
+
+    /* 구분선은 옅게 */
+    hr { border-color: var(--c-line) !important; }
+
+    /* 기존 안내 카드(.guide-box)를 시안 카드로 */
+    .guide-box {
+        border: 1px solid var(--c-line) !important;
+        border-radius: 18px !important;
+        box-shadow: none !important;
+    }
+    .guide-title { color: var(--c-navy) !important; font-weight: 900 !important; }
+
+    /* 개념 PASS 날짜 배너: 그라데이션 대신 단색 남색 카드 */
+    .pass-date-banner {
+        background: var(--c-navy) !important;
+        box-shadow: none !important;
+        border-radius: 16px !important;
+    }
+
+    /* PASS 스탬프판: 주황 강조 카드 톤 */
+    .stamp-board {
+        background: var(--c-amber-soft) !important;
+        border: 1px solid var(--c-amber) !important;
+        box-shadow: none !important;
+        border-radius: 18px !important;
+    }
+    .stamp-board-title { color: var(--c-navy) !important; }
+    .stamp-progress-track { background: #FDE7C4 !important; box-shadow: none !important; }
+    .stamp-progress-fill { background: var(--c-amber) !important; }
+    .stamp-motivation { color: var(--c-amber-ink) !important; }
+
+    /* 하단 탭바: 선택된 탭 = 청록 */
+    div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) { background-color: var(--c-teal-soft) !important; }
+    div[data-testid="stRadio"] [role="radiogroup"] label:has(input:checked) > div { color: var(--c-teal-dark) !important; }
+    div[data-testid="stRadio"] [role="radiogroup"] label > div { color: #6B7280 !important; }
+
+    /* 인용문(AI 답변의 >)도 카드 모양 */
+    blockquote {
+        border-left: 0 !important;
+        border: 1px solid var(--c-line) !important;
+        border-radius: 16px !important;
+        box-shadow: none !important;
+    }
+
+    /* 버튼 아이콘(Material) 정렬·크기 */
+    [data-testid^="stBaseButton"] [data-testid="stIconMaterial"] { font-size: 1.25rem !important; }
+    [data-testid^="stBaseButton-primary"] { min-height: 3.4rem !important; border-radius: 16px !important; font-size: 1.02rem !important; }
+    [data-testid^="stBaseButton-tertiary"] { color: var(--c-teal-dark) !important; font-weight: 700 !important; min-height: 2.75rem !important; padding-left: 0 !important; }
+    [data-testid^="stBaseButton-tertiary"] p { font-weight: 700 !important; }
+
+    /* 🃏 선택 카드 버튼 (방식 선택) - 시안의 단계 카드 모양 */
+    [class*="_mode_single_btn"] button, [class*="_mode_dual_btn"] button, [class*="_mode_pen_btn"] button {
+        min-height: 4.6rem !important;
+        padding: 0.85rem 1rem !important;
+        border-radius: 16px !important;
+        border: 1px solid var(--c-line) !important;
+        background: #FFFFFF !important;
+        justify-content: flex-start !important;
+        text-align: left !important;
+    }
+    [class*="_mode_single_btn"] button:hover, [class*="_mode_dual_btn"] button:hover, [class*="_mode_pen_btn"] button:hover {
+        border-color: var(--c-teal) !important;
+        background: #FFFFFF !important;
+    }
+    [class*="_mode_single_btn"] button > div, [class*="_mode_dual_btn"] button > div, [class*="_mode_pen_btn"] button > div {
+        flex: 1 1 auto !important; width: 100% !important; margin: 0 !important;
+        display: flex !important; justify-content: flex-start !important;
+    }
+    [class*="_mode_single_btn"] [data-testid="stMarkdownContainer"],
+    [class*="_mode_dual_btn"] [data-testid="stMarkdownContainer"],
+    [class*="_mode_pen_btn"] [data-testid="stMarkdownContainer"] { text-align: left !important; flex: 1 1 auto; }
+    [class*="_mode_single_btn"] button > div > span, [class*="_mode_dual_btn"] button > div > span, [class*="_mode_pen_btn"] button > div > span {
+        display: flex !important; align-items: center !important; gap: 0.85rem !important; width: 100%;
+    }
+    [class*="_mode_single_btn"] [data-testid="stIconMaterial"],
+    [class*="_mode_dual_btn"] [data-testid="stIconMaterial"],
+    [class*="_mode_pen_btn"] [data-testid="stIconMaterial"] {
+        flex: none;
+        width: 2.6rem; height: 2.6rem; border-radius: 50%;
+        display: inline-flex !important; align-items: center; justify-content: center;
+        background: var(--c-teal-soft); color: var(--c-teal-dark) !important; font-size: 1.35rem !important;
+    }
+    /* 아이콘을 감싼 칸이 16px로 고정돼 있어서 동그라미가 밖으로 삐져나오던 것 보정 */
+    [class*="_mode_single_btn"] span:has(> [data-testid="stIconMaterial"]),
+    [class*="_mode_dual_btn"] span:has(> [data-testid="stIconMaterial"]),
+    [class*="_mode_pen_btn"] span:has(> [data-testid="stIconMaterial"]) {
+        width: auto !important; height: auto !important; flex: none !important;
+        margin-right: 0.65rem !important;
+    }
+    [class*="_mode_pen_btn"] [data-testid="stIconMaterial"] { background: var(--c-indigo-soft); color: var(--c-navy) !important; }
+    [class*="_mode_single_btn"] p, [class*="_mode_dual_btn"] p, [class*="_mode_pen_btn"] p {
+        text-align: left !important; margin: 0 !important;
+        font-size: 0.84rem !important; font-weight: 400 !important; color: var(--c-muted) !important; line-height: 1.5 !important;
+    }
+    [class*="_mode_single_btn"] p strong, [class*="_mode_dual_btn"] p strong, [class*="_mode_pen_btn"] p strong {
+        font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important;
+    }
     </style>
     """,
         unsafe_allow_html=True,
