@@ -431,7 +431,7 @@ def log_ocr_correction(original_text, edited_text, image_bytes, kakao_id):
     image_url = ""
     try:
         try:
-            supabase.storage.create_bucket(OCR_CORRECTION_BUCKET, options={"public": True})
+            supabase.storage.create_bucket(OCR_CORRECTION_BUCKET, options={"public": False})
         except Exception:
             pass  # 이미 존재하거나 권한이 없으면 업로드 시도에서 자연히 드러난다
         path = f"{kakao_id}/{uuid.uuid4()}.jpg"
@@ -496,7 +496,7 @@ def log_student_question(problem_code, image_bytes, ocr_text, ai_feedback, book_
     else:
         try:
             try:
-                supabase.storage.create_bucket(STUDENT_UPLOADS_BUCKET, options={"public": True})
+                supabase.storage.create_bucket(STUDENT_UPLOADS_BUCKET, options={"public": False})
             except Exception:
                 pass  # 이미 존재하거나 권한이 없으면 업로드 시도에서 자연히 드러난다
             path = f"{kakao_id or 'anonymous'}/{uuid.uuid4()}.jpg"
