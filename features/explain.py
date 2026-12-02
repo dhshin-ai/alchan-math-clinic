@@ -18,6 +18,7 @@ import re
 import anthropic
 import streamlit as st
 from core.unit_rules import method_notes_block
+from utils.stt import is_stt_available, transcribe
 
 from core.academy import student_academy_id
 from core.branding import get_branding, josa
@@ -376,7 +377,7 @@ def _render_home(mission, ex):
         _go("lv2")
     best = f" · 최고 {ex['best']}/{max_score}점" if ex["best"] is not None else ""
     if st.button(
-        f"**Lv3 내 말로 설명하기**  \n글로 써서 채점 기준표로 점수{best}",
+        f"**Lv3 내 말로 설명하기**  \n말이나 글로 · 채점 기준표로 점수{best}",
         icon=":material/record_voice_over:", use_container_width=True, key="card_ex_lv3_amber",
         disabled=not ex["lv2"],
     ):
@@ -486,15 +487,49 @@ def _render_lv3(mission, ex):
     pack = mission["pack"]
     _back_button("ex_back_lv3")
     render_page_header("record_voice_over", "Lv3 내 말로 설명하기",
-                       "친구에게 알려 준다고 생각하고 써 보세요.", tone="amber")
+                       "친구에게 알려 준다고 생각하고 말하거나 써 보세요.", tone="amber")
     _render_problem(pack, compact=True)
     render_info_card("help", "질문", pack["question"], tone="amber")
 
+    text_key = f"ex_lv3_text_{mission['id']}"
+    # 받아 적은 글은 글 칸이 그려지기 전에 넣어야 한다 (Streamlit 제약)
+    heard = st.session_state.pop("ex_heard_text", None)
+    if heard is not None:
+        st.session_state[text_key] = heard
+
+    how = "글로 쓰기"
+    if is_stt_available():
+        # st.radio는 앱 CSS가 하단 탭바로 바꿔 버려서 segmented_control을 쓴다
+        how = st.segmented_control(
+            "설명 방법", ["말로 하기", "글로 쓰기"], default="말로 하기", key="ex_lv3_how",
+            label_visibility="collapsed",
+        ) or "말로 하기"
+
+    if how == "말로 하기":
+        st.caption("마이크를 눌러 말하고, 다 말하면 한 번 더 눌러요. 받아 적은 글은 아래에서 고칠 수 있어요.")
+        audio = st.audio_input("내 설명 녹음", key=f"ex_lv3_audio_{mission['id']}", label_visibility="collapsed")
+        if audio is not None:
+            audio_bytes = audio.getvalue()
+            audio_id = hash(audio_bytes)
+            if st.session_state.get("ex_heard_id") != audio_id:
+                with st.spinner("말한 내용을 받아 적는 중..."):
+                    try:
+                        heard_text = transcribe(audio_bytes, filename="explain.wav", mime=audio.type or "audio/wav")
+                    except ValueError as e:
+                        st.warning(str(e))
+                        heard_text = None
+                st.session_state["ex_heard_id"] = audio_id
+                if heard_text:
+                    st.session_state["ex_voice_used"] = True
+                    st.session_state["ex_heard_text"] = heard_text
+                    st.rerun()
+
     st.caption("막히면 이렇게 시작해 봐: " + " · ".join(f"“{s}”" for s in pack["starters"]))
     text = st.text_area(
-        "내 설명", key=f"ex_lv3_text_{mission['id']}", height=180,
+        "받아 적은 내 설명 (고쳐도 돼요)" if how == "말로 하기" else "내 설명",
+        key=text_key, height=180,
         placeholder="예: 먼저 ~를 찾으면 … 왜냐하면 … 그래서 답은 …",
-        label_visibility="collapsed",
+        label_visibility="visible" if how == "말로 하기" else "collapsed",
     )
     st.caption("채점 기준: " + " · ".join(f"{r['name']} {r['max']}점" for r in pack["rubric"])
                + f" (총 {sum(r['max'] for r in pack['rubric'])}점, {pack['pass_score']}점 이상이면 통과)")
@@ -518,7 +553,8 @@ def _render_lv3(mission, ex):
                 mission, 3, score=result["total"], max_score=result["max"], passed=result["passed"],
                 explanation=text.strip(),
                 detail={"scores": result["scores"], "missing_point": result["missing_point"],
-                        "missing_sentence": result["missing_sentence"]},
+                        "missing_sentence": result["missing_sentence"],
+                        "mode": "voice" if st.session_state.get("ex_voice_used") else "text"},
             )
             _go("result")
 
