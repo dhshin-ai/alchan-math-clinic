@@ -13,8 +13,41 @@
   features/teacher.py   👨‍🏫 선생님 대시보드
 """
 import html
+import os
+import sys
+from pathlib import Path
 
 import streamlit as st
+
+# 🔄 새 코드 자동 반영
+# Streamlit Cloud는 GitHub에 merge되면 새 파일을 받아 오지만, 이미 불러온 하위 모듈
+# (core/, features/, utils/)은 파이썬이 메모리에 들고 있는 예전 버전을 계속 쓴다
+# (app.py를 여러 파일로 나눈 뒤 merge할 때마다 Reboot가 필요했던 원인).
+# 그래서 매 실행마다 우리 코드 파일들의 수정 시각을 보고, 바뀌었으면 그 모듈들을
+# 메모리에서 지워 이번 실행에서 새로 불러오게 한다.
+_APP_DIR = Path(__file__).resolve().parent
+_OWN_PACKAGES = ("core", "features", "utils")
+
+
+def _own_code_version():
+    latest = 0.0
+    for pkg in _OWN_PACKAGES:
+        for py in (_APP_DIR / pkg).rglob("*.py"):
+            try:
+                latest = max(latest, py.stat().st_mtime)
+            except OSError:
+                pass
+    return latest
+
+
+_code_version = _own_code_version()
+if getattr(sys, "_alchan_code_version", None) not in (None, _code_version):
+    for _name in list(sys.modules):
+        if _name.split(".")[0] in _OWN_PACKAGES:
+            _mod_file = getattr(sys.modules[_name], "__file__", "") or ""
+            if _mod_file and os.path.realpath(_mod_file).startswith(str(_APP_DIR)):
+                del sys.modules[_name]
+sys._alchan_code_version = _code_version
 
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, supabase
 from core.academy import render_academy_join_gate
