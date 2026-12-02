@@ -4,20 +4,22 @@
 """
 import streamlit as st
 from core.branding import get_branding, josa
-from core.ui import render_login_required_gate
+from core.ui import render_info_card, render_login_required_gate, render_page_header
 from features.archive import render_question_archive_cards
 from features.pass_tab import render_pass_card_vault, render_pass_grade_picker, render_stamp_board, render_streak_badge
 from features.teacher import render_teacher_entry_point
 
 def render_my_page_tab():
-    st.markdown("### 👤 마이페이지")
+    render_page_header("person", "마이페이지", "내 오답노트와 PASS 기록을 모아 볼 수 있어요.", tone="alt")
 
     if not st.session_state.authenticated:
-        render_login_required_gate("👤 마이페이지")
+        render_login_required_gate("마이페이지")
     else:
         # A. 닉네임 + 스트릭 배지, B. 스탬프판 - 탭으로 가리지 않고 화면 맨 위에 항상 보이게
-        st.markdown(f"#### 👋 {st.session_state.student_name} 님")
-        st.caption(f"오늘도 {josa(get_branding()['tutor_name'], '이랑', '랑')} 목표한 미션, 완벽하게 끝내보자!")
+        render_info_card(
+            "waving_hand", "반가워요", f"{st.session_state.student_name} 님",
+            text=f"오늘도 {josa(get_branding()['tutor_name'], '이랑', '랑')} 목표한 미션, 완벽하게 끝내보자!",
+        )
 
         grade_c1, grade_c2 = st.columns([3, 1])
         with grade_c1:
@@ -30,7 +32,7 @@ def render_my_page_tab():
                 )
 
         if st.session_state.get("_show_grade_picker_in_mypage"):
-            if render_pass_grade_picker("mypage", button_label="💾 저장"):
+            if render_pass_grade_picker("mypage", button_label="저장"):
                 st.session_state["_show_grade_picker_in_mypage"] = False
                 st.success(f"✅ {st.session_state.pass_grade}로 변경했습니다!")
                 st.rerun()
@@ -40,7 +42,7 @@ def render_my_page_tab():
         st.markdown("---")
 
         # C. 오답노트 / PASS 포토카드 보관함만 st.tabs로 분리
-        tab_notes, tab_vault = st.tabs(["📝 오답노트", "🎴 PASS 포토카드 보관함"])
+        tab_notes, tab_vault = st.tabs([":material/edit_note: 오답노트", ":material/style: PASS 포토카드"])
 
         with tab_notes:
             render_question_archive_cards()

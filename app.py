@@ -190,7 +190,7 @@ with st.sidebar:
                 "clinic_archive_entry_id", "review_archive_entry_id", "question_archive",
                 "slack_thread_ts", "pass_topic", "pass_messages", "pass_completed", "pass_failed",
                 "pass_records", "pass_concept_summary", "pass_completed_date", "pass_completed_time",
-                "pass_card_bytes", "pass_grade", "pass_fail_archive_entry_id", "upload_mode",
+                "pass_card_bytes", "pass_grade", "pass_fail_archive_entry_id", "upload_mode", "clinic_ask_mode",
                 "academy_id",
             ]:
                 st.session_state.pop(key, None)
@@ -279,12 +279,20 @@ if not st.session_state.authenticated and "error" in st.query_params:
 if render_academy_join_gate():
     st.stop()
 
+# 하단 탭바 글자: 값(MODE_OPTIONS)은 카카오 로그인 왕복에 쓰여서 그대로 두고, 보이는 글자만 아이콘으로.
+MODE_NAV_LABELS = {
+    "❓ 질문": ":material/help: 질문",
+    "🔍 첨삭": ":material/fact_check: 첨삭",
+    "💮 개념PASS": ":material/workspace_premium: PASS",
+    "👤 마이": ":material/person: 마이",
+}
 # st.tabs는 파이썬에서 활성 탭을 지정할 방법이 없어 카카오 로그인 리다이렉트 후
 # 항상 첫 탭으로 돌아가 버린다. st.radio는 selected_mode로 복원 가능하므로 이걸 쓴다.
 st.radio(
     "모드 선택",
     MODE_OPTIONS,
     key="selected_mode",
+    format_func=lambda m: MODE_NAV_LABELS.get(m, m),
     horizontal=True,
     label_visibility="collapsed",
 )

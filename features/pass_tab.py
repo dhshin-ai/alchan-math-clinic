@@ -17,7 +17,7 @@ from core.branding import get_branding, josa
 from core.config import MODEL_NAME, api_key, get_today_kst_label
 from core.academy import student_academy_id
 from core.data import insert_pass_record, load_daily_pass_scope, persist_current_student, upsert_question_archive_entry
-from core.ui import get_response_text, render_handwritten_note, render_login_required_gate, show_friendly_error
+from core.ui import get_response_text, render_handwritten_note, render_info_card, render_login_required_gate, render_page_header, show_friendly_error
 
 PASS_SUCCESS_TOKEN = "PASS_SUCCESS"
 PASS_FAIL_TOKEN = "PASS_FAIL"
@@ -378,7 +378,7 @@ def _render_pass_message(msg):
             st.markdown(msg["content"])
 
 
-def render_pass_grade_picker(key_suffix, button_label="✅ 선택 완료"):
+def render_pass_grade_picker(key_suffix, button_label="선택 완료"):
     """'개념 PASS'용 반/학년(pass_grade)을 고르고, 고르는 즉시 세션+DB에 저장한다.
 
     '💮 개념 PASS' 탭의 최초 1회 선택과 '👤 마이페이지'의 "학년/반 변경하기"가
@@ -389,7 +389,7 @@ def render_pass_grade_picker(key_suffix, button_label="✅ 선택 완료"):
         "학년/반 선택", get_branding()["pass_grades"], key=f"grade_picker_{key_suffix}"
     )
     if st.button(
-        button_label, key=f"grade_picker_btn_{key_suffix}", use_container_width=True, type="primary"
+        button_label, icon=":material/check:", key=f"grade_picker_btn_{key_suffix}", use_container_width=True, type="primary"
     ):
         st.session_state.pass_grade = chosen
         persist_current_student()
@@ -398,31 +398,26 @@ def render_pass_grade_picker(key_suffix, button_label="✅ 선택 완료"):
 
 
 def render_pass_tab():
-    st.markdown("### 💮 개념 PASS")
-
-    if not st.session_state.authenticated:
-        render_login_required_gate("💮 개념 PASS")
-        return
-
-    st.caption(f"{josa(get_branding()['tutor_name'], '이', '가')} 오늘 정해준 범위 안에서, 핵심 개념이나 오개념을 콕 집어 물어볼게. 끝까지 같이 해보자!")
-
-    st.markdown(
-        f'<div class="pass-date-banner">'
-        f'<span class="pass-date-text">📅 {get_today_kst_label()} - 오늘의 개념 미션</span>'
-        f'</div>',
-        unsafe_allow_html=True,
+    render_page_header(
+        "workspace_premium", "개념 PASS",
+        f"{josa(get_branding()['tutor_name'], '이', '가')} 정해준 오늘 범위에서 핵심 개념을 콕 집어 물어볼게. 통과하면 하원!",
+        tone="amber",
     )
 
-    st.markdown("---")
+    if not st.session_state.authenticated:
+        render_login_required_gate("개념 PASS")
+        return
+
+    render_info_card("calendar_today", "오늘의 개념 미션", get_today_kst_label(), tone="alt")
 
     if not st.session_state.pass_topic:
         if not st.session_state.pass_grade:
             # ① 지연 선택(Lazy Selection) - 반/학년을 아직 고른 적이 없는 학생에게만,
             # 이 탭 안에서 딱 한 번 물어본다. 고르는 즉시 세션+DB에 저장되므로 다음부터는
             # (오늘이든 다른 날이든, 심지어 로그아웃 후 다시 로그인해도) 다시 묻지 않는다.
-            st.markdown("##### 🙋 어느 반(학년) 미션을 볼까요?")
+            st.markdown("##### 어느 반 미션을 볼까요?")
             st.caption("처음 한 번만 고르면 돼. 다음부터는 바로 그 반의 오늘 미션을 보여줄게.")
-            if render_pass_grade_picker("pass_tab"):
+            if render_pass_grade_picker("pass_tab", button_label="선택 완료"):
                 st.rerun()
             return
 
@@ -431,30 +426,17 @@ def render_pass_tab():
         today_scope_map = load_daily_pass_scope(student_academy_id())
         today_scope = today_scope_map.get(selected_grade, "")
 
-        st.caption(f"현재 반: **{selected_grade}** · 반을 바꾸려면 '👤 마이페이지'에서 변경할 수 있어요.")
-
         if today_scope:
-            st.info(f"📌 **오늘의 미션: {selected_grade} - {today_scope}**")
-        else:
-            st.markdown(
-                """
-                <div style="
-                    background: linear-gradient(135deg, #FFF9EC, #FFF3DC);
-                    border: 1px solid rgba(255, 184, 77, 0.35);
-                    border-radius: 18px;
-                    padding: 1.7rem 1.4rem;
-                    text-align: center;
-                    margin: 0.8rem 0 1.2rem;
-                ">
-                    <div style="font-size: 2.2rem; margin-bottom: 0.5rem;">🌤️</div>
-                    <div style="font-size: 1rem; color: #92661A; font-weight: 700; line-height: 1.7;">
-                        오늘은 아직 등록된 미션이 없어!<br>
-                        푹 쉬거나 마이페이지에서 이전 미션을 복습해 보자 👏
-                    </div>
-                </div>
-                """,
-                unsafe_allow_html=True,
+            render_info_card(
+                "flag", f"{selected_grade} · 오늘의 미션", today_scope,
+                text="준비되면 아래 버튼을 눌러 도전해 봐!", highlight=True,
             )
+        else:
+            render_info_card(
+                "wb_sunny", f"{selected_grade} · 오늘의 미션", "아직 등록된 미션이 없어요",
+                text="푹 쉬거나 마이페이지에서 지난 미션을 복습해 보자!", tone="amber",
+            )
+        st.caption("반을 바꾸려면 '마이' 탭에서 변경할 수 있어요.")
 
         if st.button(
             "PASS 도전하기", icon=":material/rocket_launch:",
@@ -491,9 +473,9 @@ def render_pass_tab():
     else:
         top_c1, top_c2 = st.columns([3, 1])
         with top_c1:
-            st.markdown(f"#### 📘 도전 단원: **{st.session_state.pass_topic}**")
+            render_info_card("flag", "도전 중인 단원", st.session_state.pass_topic, highlight=True)
         with top_c2:
-            if st.button("다른 단원 도전", icon=":material/refresh:", key="pass_reset_btn", use_container_width=True):
+            if st.button("다시 시작", icon=":material/refresh:", type="tertiary", key="pass_reset_btn", use_container_width=True):
                 st.session_state.pass_topic = None
                 st.session_state.pass_messages = []
                 st.session_state.pass_completed = False
