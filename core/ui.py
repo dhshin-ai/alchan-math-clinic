@@ -3,6 +3,7 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 import ast
+import html
 import re
 import streamlit as st
 from core.config import KAKAO_CLIENT_ID
@@ -668,8 +669,9 @@ def inject_custom_css():
     [data-testid^="stBaseButton-tertiary"] { color: var(--c-teal-dark) !important; font-weight: 700 !important; min-height: 2.75rem !important; padding-left: 0 !important; }
     [data-testid^="stBaseButton-tertiary"] p { font-weight: 700 !important; }
 
-    /* 🃏 선택 카드 버튼 (방식 선택) - 시안의 단계 카드 모양 */
-    [class*="_mode_single_btn"] button, [class*="_mode_dual_btn"] button, [class*="_mode_pen_btn"] button {
+    /* 🃏 선택 카드 버튼 - key가 card_로 시작하는 버튼은 모두 시안의 단계 카드 모양.
+       (key 끝이 _alt면 남색 아이콘, _amber면 주황 아이콘) */
+    [class*="st-key-card_"] button {
         min-height: 4.6rem !important;
         padding: 0.85rem 1rem !important;
         border-radius: 16px !important;
@@ -678,48 +680,91 @@ def inject_custom_css():
         justify-content: flex-start !important;
         text-align: left !important;
     }
-    [class*="_mode_single_btn"] button:hover, [class*="_mode_dual_btn"] button:hover, [class*="_mode_pen_btn"] button:hover {
-        border-color: var(--c-teal) !important;
-        background: #FFFFFF !important;
-    }
-    [class*="_mode_single_btn"] button > div, [class*="_mode_dual_btn"] button > div, [class*="_mode_pen_btn"] button > div {
+    [class*="st-key-card_"] button:hover { border-color: var(--c-teal) !important; background: #FFFFFF !important; }
+    [class*="st-key-card_"] button:disabled { opacity: 0.55 !important; }
+    [class*="st-key-card_"] button > div {
         flex: 1 1 auto !important; width: 100% !important; margin: 0 !important;
         display: flex !important; justify-content: flex-start !important;
     }
-    [class*="_mode_single_btn"] [data-testid="stMarkdownContainer"],
-    [class*="_mode_dual_btn"] [data-testid="stMarkdownContainer"],
-    [class*="_mode_pen_btn"] [data-testid="stMarkdownContainer"] { text-align: left !important; flex: 1 1 auto; }
-    [class*="_mode_single_btn"] button > div > span, [class*="_mode_dual_btn"] button > div > span, [class*="_mode_pen_btn"] button > div > span {
+    [class*="st-key-card_"] [data-testid="stMarkdownContainer"] { text-align: left !important; flex: 1 1 auto; }
+    [class*="st-key-card_"] button > div > span {
         display: flex !important; align-items: center !important; gap: 0.85rem !important; width: 100%;
     }
-    [class*="_mode_single_btn"] [data-testid="stIconMaterial"],
-    [class*="_mode_dual_btn"] [data-testid="stIconMaterial"],
-    [class*="_mode_pen_btn"] [data-testid="stIconMaterial"] {
+    [class*="st-key-card_"] [data-testid="stIconMaterial"] {
         flex: none;
         width: 2.6rem; height: 2.6rem; border-radius: 50%;
         display: inline-flex !important; align-items: center; justify-content: center;
         background: var(--c-teal-soft); color: var(--c-teal-dark) !important; font-size: 1.35rem !important;
     }
     /* 아이콘을 감싼 칸이 16px로 고정돼 있어서 동그라미가 밖으로 삐져나오던 것 보정 */
-    [class*="_mode_single_btn"] span:has(> [data-testid="stIconMaterial"]),
-    [class*="_mode_dual_btn"] span:has(> [data-testid="stIconMaterial"]),
-    [class*="_mode_pen_btn"] span:has(> [data-testid="stIconMaterial"]) {
+    [class*="st-key-card_"] span:has(> [data-testid="stIconMaterial"]) {
         width: auto !important; height: auto !important; flex: none !important;
         margin-right: 0.65rem !important;
     }
-    [class*="_mode_pen_btn"] [data-testid="stIconMaterial"] { background: var(--c-indigo-soft); color: var(--c-navy) !important; }
-    [class*="_mode_single_btn"] p, [class*="_mode_dual_btn"] p, [class*="_mode_pen_btn"] p {
+    [class*="st-key-card_"][class*="_alt"] [data-testid="stIconMaterial"] { background: var(--c-indigo-soft); color: var(--c-navy) !important; }
+    [class*="st-key-card_"][class*="_amber"] [data-testid="stIconMaterial"] { background: var(--c-amber-soft); color: var(--c-amber-ink) !important; }
+    [class*="st-key-card_"] p {
         text-align: left !important; margin: 0 !important;
         font-size: 0.84rem !important; font-weight: 400 !important; color: var(--c-muted) !important; line-height: 1.5 !important;
     }
-    [class*="_mode_single_btn"] p strong, [class*="_mode_dual_btn"] p strong, [class*="_mode_pen_btn"] p strong {
-        font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important;
+    [class*="st-key-card_"] p strong { font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important; }
+
+    /* 화면 제목 (render_page_header) - 아이콘 동그라미 + 제목 + 한 줄 설명 */
+    .page-head { display: flex; align-items: center; gap: 0.85rem; margin: 0.2rem 0 1rem; }
+    .page-head-icon, .info-card-icon {
+        flex: none; width: 2.9rem; height: 2.9rem; border-radius: 50%;
+        display: inline-flex; align-items: center; justify-content: center;
+        font-family: "Material Symbols Rounded" !important; font-size: 1.5rem; font-weight: 400 !important; line-height: 1;
+        font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; letter-spacing: normal; text-transform: none;
+        background: var(--c-teal-soft); color: var(--c-teal-dark);
     }
+    .page-head-icon.alt, .info-card-icon.alt { background: var(--c-indigo-soft); color: var(--c-navy); }
+    .page-head-icon.amber, .info-card-icon.amber { background: var(--c-amber-soft); color: var(--c-amber-ink); }
+    .page-head-title { margin: 0; font-size: 1.3rem; font-weight: 900; color: var(--c-navy); letter-spacing: -0.02em; line-height: 1.3; }
+    .page-head-sub { margin: 0.15rem 0 0; font-size: 0.86rem; color: var(--c-muted); line-height: 1.5; }
+
+    /* 정보 카드 (render_info_card) - 오늘의 미션 등 */
+    .info-card {
+        display: flex; align-items: center; gap: 0.85rem;
+        background: #FFFFFF; border: 1px solid var(--c-line); border-radius: 16px;
+        padding: 0.9rem 1rem; margin: 0.4rem 0 0.9rem;
+    }
+    .info-card.highlight { border-color: var(--c-teal); background: var(--c-teal-soft); }
+    .info-card.highlight .info-card-icon { background: #FFFFFF; }
+    .info-card-label { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--c-muted); }
+    .info-card-value { margin: 0.1rem 0 0; font-size: 1.02rem; font-weight: 800; color: var(--c-ink); line-height: 1.45; }
+    .info-card-text { margin: 0.1rem 0 0; font-size: 0.86rem; color: var(--c-muted); line-height: 1.5; }
     </style>
     """,
         unsafe_allow_html=True,
     )
 
+
+
+def render_page_header(icon, title, subtitle="", tone=""):
+    """화면 맨 위 제목: Material 아이콘 동그라미 + 굵은 제목 + 한 줄 설명.
+
+    icon은 Material Symbols 이름(예: "search", "help", "workspace_premium").
+    tone은 ""(청록) / "alt"(남색) / "amber"(주황).
+    """
+    sub = f'<p class="page-head-sub">{html.escape(subtitle)}</p>' if subtitle else ""
+    st.markdown(
+        f'<div class="page-head"><span class="page-head-icon {tone}">{icon}</span>'
+        f'<div><p class="page-head-title">{html.escape(title)}</p>{sub}</div></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def render_info_card(icon, label, value="", text="", tone="", highlight=False):
+    """아이콘 + 작은 라벨 + 굵은 값(+설명)으로 된 정보 카드. (오늘의 미션 등)"""
+    value_html = f'<p class="info-card-value">{html.escape(value)}</p>' if value else ""
+    text_html = f'<p class="info-card-text">{html.escape(text)}</p>' if text else ""
+    st.markdown(
+        f'<div class="info-card{" highlight" if highlight else ""}">'
+        f'<span class="info-card-icon {tone}">{icon}</span>'
+        f'<div><p class="info-card-label">{html.escape(label)}</p>{value_html}{text_html}</div></div>',
+        unsafe_allow_html=True,
+    )
 
 def get_response_text(response):
     text_parts = []

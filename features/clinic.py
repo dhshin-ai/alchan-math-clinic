@@ -16,7 +16,7 @@ from core.branding import get_branding, josa
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key, st_cropper
 from core.data import log_ocr_correction, log_student_question, persist_current_student, render_last_save_status_debug_card, upsert_question_archive_entry
 from core.notify import log_to_slack_and_gsheet, send_telegram_photo
-from core.ui import _render_clinic_message, get_response_text, render_assistant_content, render_login_required_gate, show_friendly_error
+from core.ui import _render_clinic_message, get_response_text, render_assistant_content, render_info_card, render_login_required_gate, render_page_header, show_friendly_error
 from features.handwriting import _extract_latex_lines, analyze_and_coach_math_solution, classify_concept_type, detect_problem_code, format_concept_taxonomy_guideline, format_reference_solution, parse_coaching_response, parse_handwriting_diagnosis, render_pen_input_section, run_handwriting_ocr_stage, verify_image_against_reference, verify_transcribed_solution
 
 def load_system_prompt(student_grade):
@@ -85,20 +85,19 @@ def load_system_prompt(student_grade):
     return default_prompt
 
 
-def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_uploader, caption_text):
+def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_uploader, caption_text, header_icon="help", header_tone="", title=None):
     """'❓ 질문 클리닉'과 '🔍 오답 첨삭' 탭이 공유하는 렌더러.
 
     state_prefix로 세션 상태 키(clinic_* / review_*)를 분리해서, 두 탭이 Streamlit
     특성상 매 스크립트 실행마다 동시에 렌더링되어도 서로의 대화 기록·업로드 상태를
     덮어쓰지 않게 한다.
     """
-    st.markdown(f"### {feature_label}")
+    title = title or feature_label
+    render_page_header(header_icon, title, caption_text, tone=header_tone)
 
     if not st.session_state.authenticated:
-        render_login_required_gate(feature_label)
+        render_login_required_gate(title)
         return
-
-    st.caption(caption_text)
 
     # log_student_question()의 DB 저장 결과(디버그 카드) - st.rerun() 이후에도 사라지지
     # 않도록 세션 상태에 저장된 값을 매번 다시 그린다. 로깅은 오답 첨삭에서만 일어나므로
@@ -119,20 +118,20 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             st.markdown("##### 어떻게 풀었나요?")
             if st.button(
                 "**문제집에 바로 풀었어요**  \n문제 옆 풀이까지 사진 한 장",
-                icon=":material/menu_book:", use_container_width=True, key=f"{state_prefix}_mode_single_btn",
+                icon=":material/menu_book:", use_container_width=True, key=f"card_{state_prefix}_single",
             ):
                 st.session_state.upload_mode = "single"
                 st.rerun()
             if st.button(
                 "**연습장에 따로 풀었어요**  \n문제 사진 + 풀이 사진 두 장",
-                icon=":material/description:", use_container_width=True, key=f"{state_prefix}_mode_dual_btn",
+                icon=":material/description:", use_container_width=True, key=f"card_{state_prefix}_dual",
             ):
                 st.session_state.upload_mode = "dual"
                 st.rerun()
             st.markdown("##### 아직 안 풀었다면?")
             if st.button(
                 "**태블릿에서 처음부터 풀래요**  \n문제를 보면서 한 줄씩, 글씨를 더 정확하게 읽어요",
-                icon=":material/stylus:", use_container_width=True, key=f"{state_prefix}_mode_pen_btn",
+                icon=":material/stylus:", use_container_width=True, key=f"card_{state_prefix}_pen_alt",
             ):
                 st.session_state.upload_mode = "pen"
                 st.rerun()
@@ -189,11 +188,43 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     "📷 문제집에 바로 풀어놓은 사진", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_prob"
                 )
     else:
-        uploaded_problem = st.file_uploader(
-            "풀다가 막힌 문제 사진을 올려주세요!",
-            type=["jpg", "jpeg", "png"],
-            key=f"{state_prefix}_prob",
-        )
+        # 질문 클리닉도 오답 첨삭처럼 '어떻게 물어볼지'를 카드로 먼저 고른다.
+        # 이미 대화가 있으면(글로 먼저 물어본 경우 등) 그 방식으로 이어간다.
+        ask_mode_key = f"{state_prefix}_ask_mode"
+        if st.session_state.get(ask_mode_key) is None and st.session_state.get(messages_key):
+            st.session_state[ask_mode_key] = "text"
+        ask_mode = st.session_state.get(ask_mode_key)
+        if ask_mode is None:
+            st.markdown("##### 무엇을 물어볼까요?")
+            if st.button(
+                "**막힌 문제를 사진으로**  \n문제 사진 한 장이면, 답 대신 스스로 풀 수 있게 질문해 줘요",
+                icon=":material/photo_camera:", use_container_width=True, key=f"card_{state_prefix}_ask_photo",
+            ):
+                st.session_state[ask_mode_key] = "photo"
+                st.rerun()
+            if st.button(
+                "**궁금한 걸 글로**  \n개념이 헷갈리거나 공식이 왜 그런지 궁금할 때",
+                icon=":material/chat:", use_container_width=True, key=f"card_{state_prefix}_ask_text_alt",
+            ):
+                st.session_state[ask_mode_key] = "text"
+                st.rerun()
+        else:
+            if st.button("다른 방식으로 묻기", icon=":material/arrow_back:", type="tertiary",
+                         key=f"{state_prefix}_ask_back_btn"):
+                st.session_state[ask_mode_key] = None
+                st.rerun()
+            if ask_mode == "photo":
+                uploaded_problem = st.file_uploader(
+                    "풀다가 막힌 문제 사진을 올려주세요!",
+                    type=["jpg", "jpeg", "png"],
+                    key=f"{state_prefix}_prob",
+                )
+            elif not st.session_state.get(messages_key):
+                render_info_card(
+                    "edit", "아래 입력창에 적어 보세요",
+                    text="예: 이차방정식 근의 공식은 왜 이렇게 생겼어요? / 절댓값 기호 풀 때 부호가 헷갈려요",
+                    tone="alt",
+                )
 
     prob_id = uploaded_problem.file_id if uploaded_problem else "none"
     sol_id = uploaded_solution.file_id if uploaded_solution else "none"
@@ -683,18 +714,22 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
 def render_question_clinic_tab():
     render_clinic_style_tab(
         feature_label="❓ 질문 클리닉",
+        title="질문 클리닉",
+        header_icon="help",
         mode="❓ 질문 클리닉 (스스로 풀어보기)",
         state_prefix="clinic",
         with_solution_uploader=False,
-        caption_text="문제 사진 1장을 올리면, 정답 대신 스스로 답을 찾아갈 수 있게 차근차근 질문을 던져줄게!",
+        caption_text="사진이나 글로 물어보면, 정답 대신 스스로 답을 찾아갈 수 있게 차근차근 질문해 줄게!",
     )
 
 
 def render_mistake_review_tab():
     render_clinic_style_tab(
         feature_label="🔍 오답 첨삭",
+        title="오답 첨삭",
+        header_icon="fact_check",
         mode="🔍 오답 첨삭 (문제 + 연습장)",
         state_prefix="review",
         with_solution_uploader=True,
-        caption_text="사진 1장 또는 2장(문제+연습장 풀이)을 올리면, 어느 줄에서 연산 실수가 났는지 콕 짚어줄게!",
+        caption_text="풀이 사진을 올리면, 어느 줄에서 실수가 났는지 콕 짚어줄게!",
     )
