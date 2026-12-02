@@ -3,6 +3,8 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 from PIL import Image
+from PIL import ImageDraw
+from PIL import ImageFont
 from PIL import ImageOps
 from utils.line_check import check_lines
 from utils.line_check import format_machine_check
@@ -704,6 +706,74 @@ def _stitch_pen_rows_jpeg(rows, gap=16):
     buf = io.BytesIO()
     canvas.save(buf, format="JPEG", quality=92)
     return buf.getvalue()
+
+
+PEN_READ_SYSTEM_PROMPT = (
+    "너는 태블릿 펜으로 쓴 수학 풀이를 글자로 옮기는 전사 전문가다. 문제를 풀거나 고치지 마라.\n"
+    "이미지에는 번호가 붙은 칸(1, 2, 3 ...)이 위에서 아래로 있고, 한 칸이 풀이 한 줄이다.\n"
+    "각 칸 옆의 [수식 인식기 후보]는 획 좌표로 읽은 결과인데, 수식은 대체로 정확하지만 "
+    "한글(예: 그러므로, 따라서, 벤 다이어그램에서)은 자주 깨지거나 엉뚱한 기호로 바뀐다.\n"
+    "규칙: 이미지가 최종 기준이다. 후보와 이미지가 다르면 이미지를 따라라. 한글은 한글 그대로, "
+    "수식 부분만 $...$로 감싸라. 안 보이는 내용을 지어내지 마라. 쓴 사람이 틀리게 썼으면 틀린 그대로 옮겨라.\n"
+    "출력: 칸마다 한 줄씩 '[칸번호] 내용' 형식으로만. 설명 금지."
+)
+
+
+def _stitch_pen_rows_numbered(rows, gap=18, label_w=44):
+    """펜 칸 이미지들을 번호를 붙여 위에서 아래로 이어 붙인다 (AI가 칸과 줄을 짝지을 수 있게)."""
+    items = [(i, Image.open(io.BytesIO(base64.b64decode(r["png"]))).convert("RGB"))
+             for i, r in enumerate(rows, start=1) if r.get("png")]
+    if not items:
+        return b""
+    width = max(img.width for _, img in items) + label_w + gap * 2
+    height = sum(img.height for _, img in items) + gap * (len(items) + 1)
+    canvas = Image.new("RGB", (width, height), "white")
+    draw = ImageDraw.Draw(canvas)
+    try:
+        font = ImageFont.load_default(size=26)
+    except TypeError:  # 오래된 Pillow
+        font = ImageFont.load_default()
+    y = gap
+    for n, img in items:
+        draw.rectangle([gap - 6, y - 6, width - gap + 6, y + img.height + 6], outline=(210, 214, 220))
+        draw.text((gap, y + img.height // 2 - 14), str(n), fill=(43, 51, 128), font=font)
+        canvas.paste(img, (gap + label_w, y))
+        y += img.height + gap
+    buf = io.BytesIO()
+    canvas.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def read_pen_rows(rows):
+    """펜 칸들 → 줄별 글자 (한글+수식). 칸마다 Mathpix 획 인식을 '후보'로 만들고,
+    번호 붙인 칸 이미지와 함께 AI가 최종으로 읽는다. AI가 실패하면 Mathpix 후보를 그대로 쓴다."""
+    filled = [r for r in rows if r.get("strokes")]
+    candidates = []
+    for r in filled:
+        ok, result, _err = recognize_strokes_latex(r.get("strokes") or [])
+        candidates.append(result["latex"] if ok else "")
+    image = _stitch_pen_rows_numbered(filled)
+    if not image or not api_key:
+        return [c for c in candidates if c.strip()]
+    hint = "\n".join(f"[{i}] 수식 인식기 후보: {c or '(못 읽음)'}" for i, c in enumerate(candidates, start=1))
+    try:
+        client = anthropic.Anthropic(api_key=api_key)
+        response = client.messages.create(
+            model=MODEL_NAME, max_tokens=1500, system=PEN_READ_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                             "data": base64.b64encode(image).decode("utf-8")}},
+                {"type": "text", "text": f"칸 {len(filled)}개.\n{hint}"},
+            ]}],
+        )
+        text = get_response_text(response)
+    except Exception:
+        return [c for c in candidates if c.strip()]
+    by_row = {}
+    for m in re.finditer(r"^\s*\[(\d+)\]\s*(.*)$", text, flags=re.MULTILINE):
+        by_row[int(m.group(1))] = m.group(2).strip()
+    lines = [by_row.get(i) or candidates[i - 1] for i in range(1, len(filled) + 1)]
+    return [line for line in lines if line and line.strip()]
 
 
 def run_pen_ocr_stage(pen_rows, problem_bytes, problem_media_type, draft_key, mode, book_title="", problem_code=""):
