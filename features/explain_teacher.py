@@ -96,7 +96,7 @@ def _render_draft_editor(draft):
 
 
 def render_explain_mission_maker():
-    st.markdown("#### 🗣️ 오늘의 PROOV 설명 미션 내기")
+    st.markdown("#### 오늘의 PROOV 설명 미션 내기")
     st.caption("문제 사진을 올리면 AI가 빈칸·순서·채점 기준표를 만들어요. 확인하고 반에 내면 끝!")
 
     grades = get_branding()["pass_grades"]
@@ -237,7 +237,7 @@ def _ai_class_summary(mission, summary):
 
 
 def render_explain_class_status():
-    st.markdown("#### 📊 설명 미션 반 현황")
+    st.markdown("#### 설명 미션 반 현황")
     c1, c2 = st.columns(2)
     with c1:
         day = st.date_input("날짜", value=datetime.now(KST).date(), key="exs_date")

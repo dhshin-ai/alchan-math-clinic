@@ -157,16 +157,17 @@ if st.query_params.get("tab") in ("pass", "explain"):
     st.session_state.selected_mode = "🗣️ 설명"
     st.query_params.clear()
 
-st.markdown(
-    f"""
-    <header class="app-hero">
-        <p class="app-hero-kicker"><span class="proov-mark">{PRODUCT_NAME}</span><span class="app-hero-academy">{html.escape(BRAND['academy_name'])}</span><span class="app-hero-date">{html.escape(get_today_kst_label())}</span></p>
-        <h1 class="app-hero-title">{html.escape(BRAND['app_title'])}</h1>
-        <p class="app-hero-text">{html.escape(BRAND['welcome_text'])}</p>
-    </header>
-    """,
-    unsafe_allow_html=True,
-)
+if not st.session_state.teacher_mode:  # 선생님 대시보드에서는 학생용 환영 머리말을 숨긴다
+    st.markdown(
+        f"""
+        <header class="app-hero">
+            <p class="app-hero-kicker"><span class="proov-mark">{PRODUCT_NAME}</span><span class="app-hero-academy">{html.escape(BRAND['academy_name'])}</span><span class="app-hero-date">{html.escape(get_today_kst_label())}</span></p>
+            <h1 class="app-hero-title">{html.escape(BRAND['app_title'])}</h1>
+            <p class="app-hero-text">{html.escape(BRAND['welcome_text'])}</p>
+        </header>
+        """,
+        unsafe_allow_html=True,
+    )
 
 if not supabase:
     st.error(

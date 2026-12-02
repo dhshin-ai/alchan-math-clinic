@@ -705,6 +705,9 @@ def inject_custom_css():
         width: auto !important; height: auto !important; flex: none !important;
         margin-right: 0.65rem !important;
     }
+    [class*="st-key-card_"][class*="_on"] button { border: 2px solid var(--c-teal) !important; background: var(--c-teal-soft) !important; }
+    [class*="st-key-card_"][class*="_on"] [data-testid="stIconMaterial"] { background: #FFFFFF !important; }
+    [class*="st-key-card_tmenu"] button { min-height: 4.2rem !important; }
     [class*="st-key-card_"][class*="_alt"] [data-testid="stIconMaterial"] { background: var(--c-indigo-soft); color: var(--c-navy) !important; }
     [class*="st-key-card_"][class*="_amber"] [data-testid="stIconMaterial"] { background: var(--c-amber-soft); color: var(--c-amber-ink) !important; }
     [class*="st-key-card_"] p {

@@ -103,6 +103,6 @@ def render_db_health_banner():
         f"{lines}\n\n"
         "👉 Supabase → SQL Editor에서 `migrations/` 폴더의 SQL을 번호순으로 실행하면 대부분 해결돼요."
     )
-    if st.button("🔄 다시 점검", key="db_health_recheck_btn"):
+    if st.button("다시 점검", icon=":material/refresh:", key="db_health_recheck_btn"):
         check_db_health.clear()
         st.rerun()
