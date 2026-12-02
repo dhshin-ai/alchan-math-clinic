@@ -716,19 +716,13 @@ def inject_custom_css():
     }
     [class*="st-key-card_"] p strong { font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important; }
 
-    /* 🗣️ 설명 미션 - 점수 카드 / 하원 허가증 / 순서 맞추기 문장 버튼 */
+    /* 🗣️ 설명 미션 - 점수 카드 / 순서 맞추기 문장 버튼 */
     .explain-score { background: #FFFFFF; border: 1px solid var(--c-line); border-radius: 18px; padding: 1.1rem 1.2rem; margin: 0.3rem 0 0.9rem; text-align: center; }
     .explain-score.highlight { border-color: var(--c-teal); background: var(--c-teal-soft); }
     .explain-score-label { margin: 0; font-size: 0.85rem !important; font-weight: 600; color: var(--c-muted); }
     .explain-score-num { margin: 0.1rem 0 0; font-size: 2.6rem !important; font-weight: 900; color: var(--c-navy); line-height: 1.2; }
     .explain-score-num span { font-size: 1.3rem !important; font-weight: 700; color: var(--c-muted); }
     .explain-score-head { margin: 0.25rem 0 0; font-size: 1.05rem !important; font-weight: 700; color: var(--c-ink); }
-    .explain-permit { background: var(--c-navy); border-radius: 20px; padding: 1.4rem 1.3rem; margin: 0.3rem 0 1rem; color: #FFFFFF; text-align: center; }
-    .explain-permit-kicker { font-size: 0.85rem; font-weight: 700; color: #BFE8E5; letter-spacing: 0.04em; }
-    .explain-permit-title { font-size: 1.9rem; font-weight: 900; margin: 0.2rem 0 0.9rem; }
-    .explain-permit-row { display: flex; justify-content: space-between; gap: 1rem; background: rgba(255,255,255,0.12); border-radius: 12px; padding: 0.6rem 0.9rem; margin-top: 0.45rem; font-size: 0.95rem; text-align: left; }
-    .explain-permit-row span { color: #C7D2FE; }
-    .explain-permit-foot { margin-top: 0.9rem; font-size: 0.92rem; font-weight: 600; color: #E0F5F4; }
     [class*="st-key-expool_"] button, [class*="st-key-exstack_"] button {
         justify-content: flex-start !important; text-align: left !important; min-height: 3rem !important;
         border-radius: 14px !important; padding: 0.6rem 0.9rem !important;

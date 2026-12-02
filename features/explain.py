@@ -1,7 +1,7 @@
 """🗣️ 설명 미션 - 설명하기 훈련 (개념 PASS를 대체).
 
 학생: 오늘의 설명 미션(반별) → Lv1 빈칸 채우기 → Lv2 설명 순서 맞추기 → Lv3 내 말로 설명하기
-      → 채점 기준표(개념·순서·용어)로 점수 + "이 문장만 넣으면 만점" → 통과하면 하원 허가증.
+      → 채점 기준표(개념·순서·용어)로 점수 + "이 문장만 넣으면 만점" → 통과 점수를 넘으면 미션 완료.
 선생님: 문제 사진(+자체 해설)으로 훈련 세트를 AI가 만들고, 확인·수정해서 반에 낸다. 반 현황 확인.
 
 훈련 세트(pack) 구조 (explain_missions.pack):
@@ -22,7 +22,7 @@ from utils.stt import is_stt_available, transcribe
 
 from core.academy import student_academy_id
 from core.branding import get_branding, josa
-from core.config import MODEL_NAME, api_key, get_today_kst_label
+from core.config import MODEL_NAME, api_key
 from core.data import persist_current_student
 from core.explain_db import insert_attempt, list_attempts_for_mission, load_mission_for, today_kst_iso
 from core.ui import get_response_text, render_info_card, render_login_required_gate, render_page_header, show_friendly_error
@@ -304,7 +304,7 @@ def _state(mission):
                 ex["lv1"] = ex["lv2"] = True
                 if a.get("score") is not None and (ex["best"] is None or a["score"] > ex["best"]):
                     ex["best"] = a["score"]
-                if (a.get("detail") or {}).get("finished") and a.get("passed"):
+                if a.get("passed"):
                     ex["passed"] = True
         ex["loaded"] = True
     return ex
@@ -326,22 +326,6 @@ def _render_problem(pack, compact=False):
         st.markdown(pack["problem_text"] or "(문제 내용 없음)")
 
 
-def _render_pass_permit(pack, score, max_score):
-    st.markdown(
-        f"""
-        <div class="explain-permit">
-            <div class="explain-permit-kicker">PROOV · {html.escape(get_branding()['academy_name'])} 하원 허가증</div>
-            <div class="explain-permit-title">설명 미션 통과!</div>
-            <div class="explain-permit-row"><span>미션</span><b>{html.escape(pack.get('title') or '')}</b></div>
-            <div class="explain-permit-row"><span>점수</span><b>{score} / {max_score}</b></div>
-            <div class="explain-permit-row"><span>날짜</span><b>{html.escape(get_today_kst_label())}</b></div>
-            <div class="explain-permit-foot">선생님께 이 화면을 보여주고 하원하세요!</div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
 def _level_status(done, current):
     if done:
         return "완료했어요"
@@ -352,7 +336,10 @@ def _render_home(mission, ex):
     pack = mission["pack"]
     max_score = sum(r["max"] for r in pack["rubric"])
     if ex["passed"]:
-        _render_pass_permit(pack, ex["best"] if ex["best"] is not None else pack["pass_score"], max_score)
+        render_info_card(
+            "verified", "오늘의 설명 미션 완료!", f"최고 {ex['best']} / {max_score}점",
+            text="만점까지 다시 도전해도 좋아요.", highlight=True,
+        )
 
     render_info_card(
         "flag", f"{mission['class_name']} · 오늘의 설명 미션", pack.get("title") or "설명 미션",
@@ -593,15 +580,13 @@ def _render_result(mission, ex):
     if st.button("한 번 더 설명하기 (만점 도전)" if r["total"] < r["max"] else "다시 설명해 보기",
                  icon=":material/refresh:", use_container_width=True, key="ex_retry"):
         _go("lv3")
-    if r["passed"] and not ex["passed"]:
-        if st.button(f"오늘은 여기까지 ({r['total']}점으로 통과)", icon=":material/verified:", type="primary",
-                     use_container_width=True, key="ex_finish"):
-            insert_attempt(mission, 3, score=r["total"], max_score=r["max"], passed=True,
-                           explanation=r.get("explanation", ""), detail={"finished": True, "scores": r["scores"]})
-            ex["passed"] = True
-            _go("home")
-    elif not r["passed"]:
-        st.caption(f"{pack['pass_score']}점 이상이면 하원 허가증이 나와요. 위 문장을 참고해서 한 번 더!")
+    if r["passed"]:
+        ex["passed"] = True
+        st.success(f"오늘의 설명 미션 완료! ({pack['pass_score']}점 이상)")
+    else:
+        st.caption(f"{pack['pass_score']}점 이상이면 미션 완료예요. 위 문장을 참고해서 한 번 더!")
+    if st.button("미션 처음 화면으로", icon=":material/home:", use_container_width=True, key="ex_to_home"):
+        _go("home")
 
 
 def render_explain_tab():
