@@ -21,6 +21,7 @@ from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ui import get_response_text, render_info_card, show_friendly_error
 from core.unit_rules import method_notes_block
 from utils.line_check import check_equivalent
+from utils.note_pdf import build_wrong_notes_pdf
 
 TABLE = "wrong_notes"
 RETRY_AFTER_DAYS = 3
@@ -297,6 +298,47 @@ def _answers_match(given, expected):
         return False
 
 
+PDF_RANGES = ["아직 안 고친 것", "최근 7일", "전체"]
+
+
+def _pick_for_pdf(notes, which):
+    if which == "아직 안 고친 것":
+        return [n for n in notes if (n.get("status") or "open") != "fixed"]
+    if which == "최근 7일":
+        since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        return [n for n in notes if str(n.get("created_at") or "") >= since]
+    return list(notes)
+
+
+def _render_pdf_export(notes):
+    """오답노트를 PDF로 - 아이패드에 모아 두거나 출력해서 바인더에."""
+    c1, c2 = st.columns([3, 2])
+    which = c1.selectbox("PDF로 저장할 범위", PDF_RANGES, key="wn_pdf_range", label_visibility="collapsed")
+    if c2.button("PDF 만들기", icon=":material/picture_as_pdf:", use_container_width=True, key="wn_pdf_make"):
+        picked = list(reversed(_pick_for_pdf(notes, which)))  # 오래된 것부터 차례대로
+        if not picked:
+            st.info("이 범위에는 오답노트가 없어요.")
+        else:
+            brand = get_branding()
+            with st.spinner(f"오답노트 {len(picked)}개를 PDF로 만드는 중..."):
+                try:
+                    pdf = build_wrong_notes_pdf(picked, st.session_state.get("student_name") or "",
+                                                brand["academy_name"], brand["tutor_name"], f" · {which}")
+                except Exception as e:
+                    show_friendly_error(e)
+                    return
+            st.session_state["wn_pdf"] = {"range": which, "bytes": pdf, "count": len(picked)}
+    made = st.session_state.get("wn_pdf")
+    if made and made["range"] == which:
+        day = datetime.now(KST).strftime("%Y%m%d")
+        st.download_button(
+            f"PDF 내려받기 ({made['count']}문제)", data=made["bytes"], mime="application/pdf",
+            file_name=f"PROOV_오답노트_{st.session_state.get('student_name') or ''}_{day}.pdf",
+            icon=":material/download:", type="primary", use_container_width=True, key="wn_pdf_download",
+        )
+        st.caption("아이패드: 내려받은 PDF를 '파일' 앱이나 굿노트에 모아 두세요. 출력해서 바인더에 꽂아도 좋아요.")
+
+
 def render_my_wrong_notes():
     notes = list_my_notes(st.session_state.get("kakao_id"))
     st.markdown("##### 내 오답노트")
@@ -309,6 +351,7 @@ def render_my_wrong_notes():
            and n.get("retry_due") and str(n["retry_due"])[:10] <= today.isoformat()]
     fixed = sum(1 for n in notes if n.get("status") == "fixed")
     st.caption(f"모두 {len(notes)}개 · 고쳐진 실수 {fixed}개 · 오늘 다시 확인할 문제 {len(due)}개")
+    _render_pdf_export(notes)
 
     for n in due[:3]:
         with st.container(border=True):
