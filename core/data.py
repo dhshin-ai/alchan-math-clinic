@@ -456,7 +456,7 @@ def log_ocr_correction(original_text, edited_text, image_bytes, kakao_id):
 STUDENT_UPLOADS_BUCKET = "student_uploads"
 
 
-def log_student_question(problem_code, image_bytes, ocr_text, ai_feedback):
+def log_student_question(problem_code, image_bytes, ocr_text, ai_feedback, book_title=""):
     """학생과의 질문/첨삭 왕복이 끝날 때마다 student_questions에 1건을 남긴다 - '🔍 오답
     첨삭'의 Quick-Edit 확정/1장짜리 단일 호출뿐 아니라, '❓ 질문 클리닉'의 텍스트
     채팅 답변(이미지 없음, problem_code="일반질문")도 같은 파이프라인을 그대로 쓴다.
@@ -510,14 +510,21 @@ def log_student_question(problem_code, image_bytes, ocr_text, ai_feedback):
             _step(False, f"풀이 사진 Storage 업로드 실패(텍스트 기록은 계속 진행): {e}")
 
     try:
-        insert_res = insert_with_academy("student_questions", {
+        question_row = {
             "kakao_id": kakao_id,
             "student_name": st.session_state.get("student_name") or "",
             "problem_code": problem_code or "",
             "image_url": image_url,
             "ocr_text": ocr_text or "",
             "ai_feedback": ai_feedback or "",
-        }, student_academy_id())
+        }
+        try:
+            # 교재명(migrations/007). 칸이 아직 없는 DB면 빼고 한 번 더 저장한다.
+            insert_res = insert_with_academy(
+                "student_questions", {**question_row, "book_title": (book_title or "").strip()}, student_academy_id()
+            )
+        except Exception:
+            insert_res = insert_with_academy("student_questions", question_row, student_academy_id())
         row_id = None
         try:
             row_id = (insert_res.data or [{}])[0].get("id")
