@@ -18,9 +18,9 @@ from core.unit_rules import method_notes_block
 from core.config import MODEL_NAME, api_key
 from core.ui import get_response_text, show_friendly_error
 from features.handwriting import (
-    _extract_latex_lines, _stitch_pen_rows_jpeg, preprocess_handwriting_photo, transcribe_handwriting,
+    _extract_latex_lines, _stitch_pen_rows_jpeg, preprocess_handwriting_photo, read_pen_rows, transcribe_handwriting,
 )
-from utils.math_ocr import recognize_handwriting_latex, recognize_strokes_latex
+from utils.math_ocr import recognize_handwriting_latex
 from utils.pen_canvas import pen_canvas
 from utils.solution_db import get_problem_solution, save_problem_solution
 
@@ -143,16 +143,9 @@ def _read_photo_lines(image_bytes):
 
 
 def _read_pen_lines(rows):
-    """펜 칸들 → 줄별 LaTeX. 칸마다 Mathpix 획 인식, 안 되면 그 칸 이미지만 Vision."""
-    lines = []
-    for row in rows:
-        ok, result, _err = recognize_strokes_latex(row.get("strokes") or [])
-        if ok:
-            lines.append(result["latex"])
-        else:
-            fallback = transcribe_handwriting(base64.b64decode(row["png"]), "image/png")
-            lines.append(" ".join(_extract_latex_lines(fallback)) or fallback.strip())
-    return [line for line in lines if line.strip()]
+    """펜 칸들 → 줄별 글자. 한글이 섞인 선생님 풀이도 읽도록 AI가 칸 이미지를 직접 보고
+    Mathpix 획 인식은 수식 후보로만 쓴다 (features/handwriting.read_pen_rows)."""
+    return read_pen_rows(rows)
 
 
 def _reset():
