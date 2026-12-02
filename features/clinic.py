@@ -16,7 +16,7 @@ from core.branding import get_branding, josa
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key, st_cropper
 from core.data import log_ocr_correction, log_student_question, persist_current_student, render_last_save_status_debug_card, upsert_question_archive_entry
 from core.notify import log_to_slack_and_gsheet, send_telegram_photo
-from core.ui import _render_clinic_message, get_response_text, render_assistant_content, render_info_card, render_login_required_gate, render_page_header, show_friendly_error
+from core.ui import _render_clinic_message, get_response_text, render_assistant_content, render_info_card, render_login_required_gate, render_optional_book_picker, render_page_header, show_friendly_error
 from features.handwriting import _extract_latex_lines, analyze_and_coach_math_solution, classify_concept_type, detect_problem_code, format_concept_taxonomy_guideline, format_reference_solution, parse_coaching_response, parse_handwriting_diagnosis, render_pen_input_section, run_handwriting_ocr_stage, verify_image_against_reference, verify_transcribed_solution
 
 def load_system_prompt(student_grade):
@@ -153,22 +153,10 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             registered_book_titles = sorted({
                 row.get("book_title") for row in list_registered_problems() if row.get("book_title")
             })
-            if "쎈 중3-2" not in registered_book_titles:
-                registered_book_titles.insert(0, "쎈 중3-2")
 
             if st.session_state.upload_mode == "pen":
                 render_pen_input_section(state_prefix, mode, messages_key, registered_book_titles)
             elif st.session_state.upload_mode == "dual":
-                pick_c1, pick_c2 = st.columns(2)
-                with pick_c1:
-                    selected_book_title = st.selectbox(
-                        "📖 교재", registered_book_titles, key=f"{state_prefix}_book_title_select"
-                    )
-                with pick_c2:
-                    selected_problem_code = st.text_input(
-                        "🔢 문제 번호", value="", placeholder="예: 0353", key=f"{state_prefix}_problem_code_input"
-                    )
-
                 up_c1, up_c2 = st.columns(2)
                 with up_c1:
                     uploaded_problem = st.file_uploader(
@@ -178,14 +166,17 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     uploaded_solution = st.file_uploader(
                         "2️⃣ 연습장 풀이 사진", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_sol"
                     )
+                selected_book_title, selected_problem_code = render_optional_book_picker(
+                    f"{state_prefix}_dual", registered_book_titles
+                )
             else:
                 # 1장 모드는 문제 번호를 직접 입력받지 않는다 - 사진 속 인쇄된 번호를
                 # Vision으로 자동 감지해서 DB와 매칭한다(아래 detect_problem_code 참고).
-                selected_book_title = st.selectbox(
-                    "📖 교재", registered_book_titles, key=f"{state_prefix}_book_title_select_single"
-                )
                 uploaded_problem = st.file_uploader(
                     "📷 문제집에 바로 풀어놓은 사진", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_prob"
+                )
+                selected_book_title, _ = render_optional_book_picker(
+                    f"{state_prefix}_single", registered_book_titles, with_code=False
                 )
     else:
         # 질문 클리닉도 오답 첨삭처럼 '어떻게 물어볼지'를 카드로 먼저 고른다.
