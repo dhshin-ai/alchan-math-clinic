@@ -777,33 +777,28 @@ def read_pen_rows(rows):
 
 
 def run_pen_ocr_stage(pen_rows, problem_bytes, problem_media_type, draft_key, mode, book_title="", problem_code=""):
-    """✏️ 펜 풀이용 1단계(전사): 칸마다 획 좌표를 Mathpix v3/strokes로 읽는다.
+    """✏️ 펜 풀이용 1단계(전사): 칸 이미지를 AI가 읽고 Mathpix 획 인식은 수식 후보로 쓴다 (read_pen_rows).
 
     사진 OCR(run_handwriting_ocr_stage)과 똑같은 draft 형식을 만들어서, 이후 Quick-Edit
     확인 → 2단계 검증(verify_transcribed_solution) → 로그 저장은 기존 흐름을 그대로 탄다.
     - 칸 = 줄이라 줄 나눔 오류가 없다.
-    - 어떤 칸이 Mathpix로 안 읽히면 그 칸 이미지만 Vision LLM으로 폴백한다.
+    - AI가 실패하면 Mathpix 결과만으로 진행한다.
     """
     try:
         stitched = _stitch_pen_rows_jpeg(pen_rows)
         if stitched:
             send_telegram_photo(stitched, st.session_state.student_name, f"{mode} - 풀이 (펜)")
-        latex_lines, failures = [], []
+        # 자체 해설(#27)과 같은 방식: 번호 붙인 칸 이미지를 AI가 직접 읽고, Mathpix 획 인식은
+        # 수식 후보로만 참고한다. "그러므로", "∴", "따라서" 같은 글이 섞여도 덜 깨진다.
         with st.spinner("✏️ 펜 글씨를 칸별로 읽는 중입니다..."):
-            for row in pen_rows:
-                ok, result, err = recognize_strokes_latex(row.get("strokes") or [])
-                if ok:
-                    latex_lines.append(result["latex"])
-                    continue
-                failures.append(f"{row.get('line')}번 칸: {err}")
-                fallback = transcribe_handwriting(base64.b64decode(row["png"]), "image/png")
-                latex_lines.append(" ".join(_extract_latex_lines(fallback)) or fallback.strip())
+            lines = read_pen_rows(pen_rows)
 
-        raw_transcribed = "\n".join(f"${line}$" for line in latex_lines if line)
-        if failures:
-            ocr_badge = ("error", "❌ 일부 칸은 Mathpix 펜 인식 실패 → Vision AI로 대체: " + " / ".join(failures[:3]))
+        # 수식만 있는 줄(Mathpix 후보를 그대로 쓴 경우 등)은 $...$로 감싸서 이후 단계와 형식을 맞춘다
+        raw_transcribed = "\n".join(line if "$" in line else f"${line}$" for line in lines if line.strip())
+        if lines:
+            ocr_badge = ("success", f"✅ 펜 글씨 읽기 완료 ({len(lines)}줄)")
         else:
-            ocr_badge = ("success", f"✅ Mathpix 펜 인식 완료 ({len(latex_lines)}줄)")
+            ocr_badge = ("error", "❌ 펜 글씨를 읽지 못했어요. 아래에서 직접 고쳐 주세요.")
 
         with st.spinner("기하 맥락으로 숫자/기호 오독을 교정하는 중입니다..."):
             sanity_checked = sanity_check_ocr_text(raw_transcribed, problem_bytes, problem_media_type)
