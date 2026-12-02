@@ -68,7 +68,7 @@ def build_needed_list(questions, registered, excluded_names):
 
 
 def render_needed_solutions_section():
-    st.markdown("##### 🧩 해설이 필요한 문제")
+    st.markdown("##### 해설이 필요한 문제")
     st.caption("학생들이 질문한 문제 중 아직 자체 해설이 없는 것부터, 질문이 많은 순으로 보여요. "
                "'만들기'를 누르면 아래 '✏️ 내 풀이로 만들기'에 교재명과 번호가 채워져요.")
     questions = _fetch_questions()
@@ -90,7 +90,7 @@ def render_needed_solutions_section():
             f"{r['status']} · **{r['book']} {r['code']}** — 질문 {r['questions']}회 · 학생 {r['students']}명"
             f" · 최근 {r['last']}"
         )
-        if r["status"] != "✅ 자체 해설" and c2.button("만들기", key=f"needed_make_{i}"):
+        if r["status"] != "✅ 자체 해설" and c2.button("만들기", icon=":material/edit:", key=f"needed_make_{i}"):
             st.session_state["own_sol_prefill"] = {
                 "book": "" if r["book"] == NO_BOOK else r["book"], "code": r["code"],
             }

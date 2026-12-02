@@ -24,7 +24,7 @@ def _load_into_form(rule):
 
 
 def render_unit_rules_section():
-    st.markdown("#### 📏 단원별 풀이 원칙")
+    st.markdown("#### 단원별 풀이 원칙")
     st.caption(
         "문제마다 해설을 만들지 않아도, 단원마다 '이렇게 풀게 / 이건 쓰지 마'를 적어 두면 "
         "질문·첨삭·설명 미션의 AI가 모든 문제에서 이 원칙을 따라요. 짧게 몇 줄이면 충분해요."

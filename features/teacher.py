@@ -57,7 +57,7 @@ def render_student_questions_dashboard_section():
     metric_c2.metric("🔍 오답 첨삭", f"{review_count}건")
     metric_c3.metric("💬 일반 질문", f"{general_count}건")
 
-    st.markdown("#### 📝 학생 질문/첨삭 기록 (최신순)")
+    st.markdown("#### 학생 질문·첨삭 기록 (최신순)")
     table_rows = []
     for row in sq_rows:
         feature_label, problem_label = _format_student_question_labels(row)
@@ -73,7 +73,7 @@ def render_student_questions_dashboard_section():
         })
     st.dataframe(table_rows, use_container_width=True, hide_index=True)
 
-    st.markdown("##### 🔍 문항별 상세 보기 (사진·질문 내용·AI 답변)")
+    st.markdown("##### 문항별 상세 보기 (사진·질문 내용·AI 답변)")
     for row in sq_rows:
         student = row.get("student_name") or "익명 학생"
         feature_label, problem_label = _format_student_question_labels(row)
@@ -350,7 +350,7 @@ def render_solution_db_admin_section():
     등록된 해설은 손글씨 풀이 첨삭의 2단계 검증에서 '바이블'로 쓰인다
     (app.py의 get_problem_solution()/format_reference_solution() 참고).
     """
-    st.markdown("#### 📚 해설 DB 관리")
+    st.markdown("#### 해설 DB 관리")
     st.caption(
         "교과과정 표준 해설을 등록해두면, 손글씨 첨삭에서 학생 풀이를 이 해설과 "
         "대조해 더 정밀하게 채점해요. 등록 안 된 문제는 기존 방식으로 자동 전환돼요."
@@ -359,20 +359,20 @@ def render_solution_db_admin_section():
     render_needed_solutions_section()
 
     tab_own, tab_single, tab_bulk = st.tabs(
-        ["✏️ 내 풀이로 만들기 (자체 해설)", "✍️ 해설 텍스트로 등록", "📄 PDF 대량 등록 (Bulk)"]
+        [":material/draw: 내 풀이로 만들기 (자체 해설)", ":material/notes: 해설 텍스트로 등록", ":material/picture_as_pdf: PDF 대량 등록"]
     )
     with tab_own:
         render_own_solution_maker()
     with tab_single:
         st.caption("⚠️ 출판사 해설지 문장을 그대로 넣으면, 다른 학원에 서비스할 때 저작권 문제가 생길 수 있어요. "
-                   "가능하면 '✏️ 내 풀이로 만들기'를 써 주세요.")
+                   "가능하면 '내 풀이로 만들기'를 써 주세요.")
         _render_solution_db_single_tab()
     with tab_bulk:
         st.caption("⚠️ 출판사 해설지 PDF로 만든 해설은 '기존 해설'로 표시돼요. 다른 학원 서비스용으로는 "
                    "자체 해설로 바꿔 나가는 걸 권해요.")
         _render_solution_db_bulk_tab()
 
-    st.markdown("##### 📋 등록 현황")
+    st.markdown("##### 등록 현황")
     registered = list_registered_problems()
     if registered:
         own = sum(1 for r in registered if r.get("source") == "teacher_own" and r.get("reviewed"))
@@ -455,27 +455,30 @@ def render_teacher_dashboard():
             ids = [a["id"] for a in academies]
             current = teacher_academy_id()
             st.selectbox(
-                "🏫 보고 있는 학원",
+                "보고 있는 학원",
                 ids,
                 index=ids.index(current) if current in ids else 0,
                 format_func=lambda i: next(f"{a['name']} ({a['join_code']})" for a in academies if a["id"] == i),
                 key="owner_view_academy_id",
             )
 
-    # ---------- 메뉴: 한 번에 한 화면만 ----------
-    menu_labels = {
-        "mission": ":material/record_voice_over: 설명 미션",
-        "records": ":material/forum: 학생 기록",
-        "solutions": ":material/menu_book: 해설·풀이 원칙",
-        "settings": ":material/settings: 설정",
-    }
-    if st.session_state.get("teacher_menu") not in menu_labels:
+    # ---------- 메뉴: 한 번에 한 화면만 (첨삭 화면과 같은 카드 버튼) ----------
+    menu_cards = [
+        ("mission", "설명 미션", "오늘 미션 내기 · 반 현황", "record_voice_over"),
+        ("records", "학생 기록", "질문·첨삭 기록 보기", "forum"),
+        ("solutions", "해설·풀이 원칙", "단원별 원칙 · 자체 해설", "menu_book"),
+        ("settings", "설정", "학원 화면 · 계정 관리", "settings"),
+    ]
+    if st.session_state.get("teacher_menu") not in [m[0] for m in menu_cards]:
         st.session_state["teacher_menu"] = "mission"
-    st.segmented_control(
-        "메뉴", list(menu_labels), format_func=lambda k: menu_labels[k],
-        key="teacher_menu", label_visibility="collapsed",
-    )
-    menu = st.session_state.get("teacher_menu") or "mission"
+    menu = st.session_state["teacher_menu"]
+    grid = st.columns(2) + st.columns(2)  # 2 x 2 (폭이 좁아도 글자가 잘리지 않게)
+    for col, (key, title, sub, icon) in zip(grid, menu_cards):
+        on = "_on" if key == menu else ""
+        if col.button(f"**{title}**  \n{sub}", icon=f":material/{icon}:", use_container_width=True,
+                      key=f"card_tmenu_{key}{on}"):
+            st.session_state["teacher_menu"] = key
+            st.rerun()
     st.markdown("---")
 
     if menu == "mission":
@@ -510,8 +513,8 @@ def render_teacher_dashboard():
 
 
 def _render_db_write_test():
-    with st.expander("🛠️ DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)"):
-        if st.button("DB 연결 및 쓰기 테스트 (student_questions)", type="primary", key="teacher_db_force_test_btn"):
+    with st.expander("DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)", icon=":material/build:"):
+        if st.button("DB 연결 및 쓰기 테스트 (student_questions)", icon=":material/lan:", type="primary", key="teacher_db_force_test_btn"):
             if not supabase:
                 st.error("🚨 Supabase Client 객체가 None입니다. Secrets 설정을 확인하세요.")
             else:
@@ -528,17 +531,17 @@ def _render_db_write_test():
 
 def render_academy_admin_section():
     """총괄 관리자 전용: 학원 만들기 + 학원별 선생님 계정 만들기/비밀번호 초기화/정지."""
-    st.markdown("#### 🏫 학원·선생님 관리")
+    st.markdown("#### 학원·선생님 관리")
     if not academies_enabled():
         st.info("학원 기능이 아직 꺼져 있어요. Supabase에서 migrations/001_academies.sql을 먼저 실행해 주세요.")
         return
 
-    with st.expander("➕ 새 학원 만들기"):
+    with st.expander("새 학원 만들기", icon=":material/add_business:"):
         with st.form("create_academy_form", clear_on_submit=True):
             c1, c2 = st.columns(2)
             new_name = c1.text_input("학원 이름", placeholder="예: OO수학학원")
             new_code = c2.text_input("학원 코드 (학생이 입력)", placeholder="예: OOMATH")
-            if st.form_submit_button("학원 만들기", type="primary"):
+            if st.form_submit_button("학원 만들기", icon=":material/add_business:", type="primary"):
                 ok, msg = create_academy(new_name, new_code)
                 (st.success if ok else st.error)(msg)
                 if ok:
@@ -557,7 +560,7 @@ def render_academy_admin_section():
     teachers = list_teachers()
     if teachers is None:
         teachers = []
-    with st.expander("➕ 선생님 계정 만들기"):
+    with st.expander("선생님 계정 만들기", icon=":material/person_add:"):
         if not academies:
             st.info("먼저 학원을 만들어 주세요.")
         else:
@@ -568,7 +571,7 @@ def render_academy_admin_section():
                 c1, c2 = st.columns(2)
                 login_id = c1.text_input("아이디", placeholder="예: kim.teacher")
                 display_name = c2.text_input("선생님 이름", placeholder="예: 김OO")
-                if st.form_submit_button("계정 만들기", type="primary"):
+                if st.form_submit_button("계정 만들기", icon=":material/person_add:", type="primary"):
                     ok, msg, temp_pw = create_teacher(academy_pick, login_id, display_name)
                     if ok:
                         st.success(msg)
@@ -609,7 +612,7 @@ def render_branding_settings_section():
     if not academy_id:
         return
     brand = get_branding(academy_id)
-    with st.expander(f"🎨 우리 학원 화면 설정 ({brand['academy_name']})"):
+    with st.expander(f"우리 학원 화면 설정 ({brand['academy_name']})", icon=":material/palette:"):
         st.caption("학생 화면의 앱 이름, AI 선생님 호칭(예: '○○T의 역질문 힌트'), 첫 화면 인사, "
                    "개념PASS 반 목록을 정해요. 비워 두면 기본값을 써요.")
         with st.form(f"branding_form_{academy_id}"):
@@ -622,7 +625,7 @@ def render_branding_settings_section():
                 "개념PASS 반 목록 (한 줄에 하나)", value="\n".join(brand["pass_grades"]), height=160,
                 help="학생이 개념PASS에서 고르는 반 이름이에요. 예: 중2 A반",
             )
-            if st.form_submit_button("저장", type="primary"):
+            if st.form_submit_button("저장", icon=":material/save:", type="primary"):
                 ok, msg = update_academy_branding(
                     academy_id, app_title, tutor_name, welcome_text, grades_text.splitlines()
                 )
@@ -644,7 +647,7 @@ def render_change_password_section():
             cur = st.text_input("지금 비밀번호", type="password")
             new = st.text_input("새 비밀번호 (8자 이상)", type="password")
             new2 = st.text_input("새 비밀번호 확인", type="password")
-            if st.form_submit_button("바꾸기", type="primary"):
+            if st.form_submit_button("바꾸기", icon=":material/key:", type="primary"):
                 if new != new2:
                     st.error("새 비밀번호가 서로 달라요.")
                 else:
@@ -663,7 +666,7 @@ def render_teacher_entry_point():
     - 아이디를 비우면: 총괄 관리자 비밀번호(Secrets의 TEACHER_DASHBOARD_PASSWORD)로 로그인
     """
     st.markdown("---")
-    with st.expander("👨‍🏫 선생님 모드 진입"):
+    with st.expander("선생님 모드 진입", icon=":material/badge:"):
         # 같은 접속(세션)에서 연속으로 틀리면 잠시 잠근다 - 비밀번호 무작위 대입 방지.
         locked_until = st.session_state.get("teacher_login_locked_until", 0)
         if time.time() < locked_until:
@@ -675,7 +678,7 @@ def render_teacher_entry_point():
             "아이디", key="teacher_login_id_input", placeholder="학원 선생님 아이디 (총괄 관리자는 비워 두세요)"
         )
         teacher_pw_input = st.text_input("비밀번호", type="password", key="teacher_pw_input")
-        if st.button("입장하기", key="teacher_mode_enter_btn", use_container_width=True):
+        if st.button("입장하기", icon=":material/login:", type="primary", key="teacher_mode_enter_btn", use_container_width=True):
             login_id_input = (login_id_input or "").strip()
             ok = False
             if login_id_input:

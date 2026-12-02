@@ -246,7 +246,7 @@ def render_own_solution_maker():
         return
 
     # ---------- 검수 화면 ----------
-    st.markdown("##### 3️⃣ 검수: 고칠 곳만 고치고 '검수 완료'")
+    st.markdown("##### ③ 검수: 고칠 곳만 고치고 '검수 완료'")
     with st.expander("AI가 읽은 내 풀이 (줄별)"):
         for i, line in enumerate(draft.get("solution_lines", []), start=1):
             st.markdown(f"{i}. ${line}$")
