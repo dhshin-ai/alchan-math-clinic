@@ -1,7 +1,7 @@
 """📄 오답노트 PDF - 아이패드에 모아 보거나 출력해서 바인더에 꽂을 수 있게.
 
-- 한글: 나눔고딕(OFL, koreanize-matplotlib 패키지에 들어 있음)
-- 수식: $...$ 부분을 matplotlib mathtext로 그림으로 만들어 문장 안에 끼워 넣는다
+- 글씨체: 앱 화면과 같은 Pretendard (OFL, assets/fonts/)
+- 수식: $...$ 부분을 화면(KaTeX)과 같은 Computer Modern 모양으로 그려 문장 안에 끼워 넣는다
   (그리지 못하는 수식은 글자로 풀어서 넣는다)
 - 문제마다: 어디서 틀렸나 · 왜 · 바른 한 줄 · 다음엔 이것부터 · 내가 쓴 한 줄 · 다시 풀어 보기(빈칸)
 - 마지막 쪽: 다시 풀어 보기 정답
@@ -37,17 +37,18 @@ BODY_SIZE = 10.5
 _FONT, _BOLD = "Helvetica", "Helvetica-Bold"
 
 
+FONT_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
+
+
 def _register_fonts():
-    """나눔고딕 등록. 못 찾으면 기본 글꼴(한글은 깨짐)로 두고 False."""
+    """앱 화면과 같은 Pretendard(OFL, assets/fonts/)를 등록. 못 찾으면 기본 글꼴(한글은 깨짐)."""
     global _FONT, _BOLD
-    if _FONT == "Nanum":
+    if _FONT == "Pretendard":
         return True
     try:
-        import koreanize_matplotlib  # noqa: F401  (나눔고딕 글꼴 파일이 들어 있는 패키지)
-        base = os.path.join(os.path.dirname(koreanize_matplotlib.__file__), "fonts")
-        pdfmetrics.registerFont(TTFont("Nanum", os.path.join(base, "NanumGothic.ttf")))
-        pdfmetrics.registerFont(TTFont("Nanum-Bold", os.path.join(base, "NanumGothicBold.ttf")))
-        _FONT, _BOLD = "Nanum", "Nanum-Bold"
+        pdfmetrics.registerFont(TTFont("Pretendard", os.path.join(FONT_DIR, "Pretendard-Regular.ttf")))
+        pdfmetrics.registerFont(TTFont("Pretendard-Bold", os.path.join(FONT_DIR, "Pretendard-Bold.ttf")))
+        _FONT, _BOLD = "Pretendard", "Pretendard-Bold"
         return True
     except Exception:
         return False
@@ -68,8 +69,10 @@ def _mathtext_safe(tex):
 def _math_image(tex, tmpdir, size, color="#1F2937"):
     """수식 하나를 PNG로. (경로, 폭pt, 높이pt) 또는 None."""
     try:
+        import matplotlib
         from matplotlib import mathtext
         from matplotlib.font_manager import FontProperties
+        matplotlib.rcParams["mathtext.fontset"] = "cm"  # 화면의 KaTeX와 같은 Computer Modern
         from PIL import Image
         path = os.path.join(tmpdir, f"m{abs(hash((tex, size, color)))}.png")
         if not os.path.exists(path):
