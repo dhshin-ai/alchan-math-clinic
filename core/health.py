@@ -23,6 +23,7 @@ REQUIRED = {
     "academies": ["id", "name", "join_code"],
     "explain_missions": ["id", "academy_id", "class_name", "mission_date", "pack"],
     "explain_attempts": ["mission_id", "kakao_id", "level", "score", "passed", "detail"],
+    "unit_rules": ["academy_id", "grade", "unit", "rules"],
 }
 REQUIRED_BUCKETS = ["student_uploads", "ocr-corrections"]
 

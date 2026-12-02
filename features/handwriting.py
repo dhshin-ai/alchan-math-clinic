@@ -14,6 +14,7 @@ import base64
 import io
 import re
 import streamlit as st
+from core.unit_rules import method_notes_block
 from core.branding import get_branding
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key
 from core.notify import send_telegram_photo
@@ -211,7 +212,7 @@ def verify_transcribed_solution(transcribed_text, student_grade, reference_solut
     response = client.messages.create(
         model=MODEL_NAME,
         max_tokens=1200,
-        system=HANDWRITING_VERIFY_SYSTEM_PROMPT,
+        system=HANDWRITING_VERIFY_SYSTEM_PROMPT + method_notes_block(),
         messages=[{
             "role": "user",
             "content": (
@@ -331,7 +332,7 @@ def verify_image_against_reference(image_bytes, media_type, reference_solution, 
             "요약. 차이가 없으면 어디까지 정석 해설과 일치하는지 1줄로 요약)\n"
             "HINT: (정석 해설/정답을 그대로 노출하지 않는 소크라테스식 역질문 1줄. 수식은 "
             "'$...$'로 표기)"
-        ),
+        ) + method_notes_block(),
         messages=[{
             "role": "user",
             "content": [
@@ -598,7 +599,7 @@ def analyze_and_coach_math_solution(image_bytes, media_type, student_grade, taxo
     response = client.messages.create(
         model=MODEL_NAME,
         max_tokens=1200,
-        system=ANALYZE_AND_COACH_SYSTEM_PROMPT.replace("{ACADEMY}", get_branding()["academy_name"]),
+        system=ANALYZE_AND_COACH_SYSTEM_PROMPT.replace("{ACADEMY}", get_branding()["academy_name"]) + method_notes_block(),
         messages=[{
             "role": "user",
             "content": [

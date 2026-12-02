@@ -13,6 +13,7 @@ import re
 
 import anthropic
 import streamlit as st
+from core.unit_rules import method_notes_block
 
 from core.config import MODEL_NAME, api_key
 from core.ui import get_response_text, show_friendly_error
@@ -24,14 +25,6 @@ from utils.pen_canvas import pen_canvas
 from utils.solution_db import get_problem_solution, save_problem_solution
 
 STATE = "own_sol"  # session_state 키 접두어
-
-
-def _load_teacher_notes():
-    try:
-        with open("custom_notes.txt", "r", encoding="utf-8") as f:
-            return f.read()
-    except FileNotFoundError:
-        return ""
 
 
 OWN_SOLUTION_SYSTEM_PROMPT = (
@@ -83,8 +76,7 @@ SAVE_SOLUTION_TOOL = {
 
 def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_name="", problem_code="",
                            solution_bytes=None, solution_mime=None):
-    notes = _load_teacher_notes()
-    system = OWN_SOLUTION_SYSTEM_PROMPT + (f"\n\n[선생님 풀이 노하우·말투 참고]\n{notes}" if notes else "")
+    system = OWN_SOLUTION_SYSTEM_PROMPT + method_notes_block(for_teacher=True)
     content = []
     if problem_bytes:
         content.append({"type": "image", "source": {

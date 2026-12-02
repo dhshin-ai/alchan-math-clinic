@@ -12,6 +12,7 @@ import anthropic
 import base64
 import io
 import streamlit as st
+from core.unit_rules import method_notes_block
 from core.branding import get_branding, josa
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key, st_cropper
 from core.data import log_ocr_correction, log_student_question, persist_current_student, render_last_save_status_debug_card, upsert_question_archive_entry
@@ -20,12 +21,8 @@ from core.ui import _render_clinic_message, get_response_text, render_assistant_
 from features.handwriting import _extract_latex_lines, analyze_and_coach_math_solution, classify_concept_type, detect_problem_code, format_concept_taxonomy_guideline, format_reference_solution, parse_coaching_response, parse_handwriting_diagnosis, render_pen_input_section, run_handwriting_ocr_stage, verify_image_against_reference, verify_transcribed_solution
 
 def load_system_prompt(student_grade):
-    custom_notes = ""
-    try:
-        with open("custom_notes.txt", "r", encoding="utf-8") as f:
-            custom_notes = "\n\n[선생님 전용 강의 및 단원별 풀이 노하우]:\n" + f.read()
-    except FileNotFoundError:
-        pass
+    # 선생님이 대시보드에서 적은 단원별 풀이 원칙 (+ 예전 custom_notes.txt)
+    custom_notes = method_notes_block()
 
     default_prompt = (
         GLOBAL_MATH_TUTORING_CONSTITUTION

@@ -197,6 +197,7 @@ def summarize_attempts(attempts):
                 s["missing"] = (a.get("detail") or {}).get("missing_point", "")
                 s["explanation"] = a.get("explanation", "")
                 s["scores"] = (a.get("detail") or {}).get("scores", [])
+                s["voice"] = (a.get("detail") or {}).get("mode") == "voice"
         if lv == 3 and a.get("passed"):
             s["passed"] = True
     lv3 = [s for s in students.values() if s["best"] is not None]
@@ -296,7 +297,8 @@ def render_explain_class_status():
     for s in summary["students"]:
         if s["best"] is None:
             continue
-        with st.expander(f"{s['name']} · {s['best']}/{s['max']}점의 설명"):
+        how = " (말로 하기 · 받아 적음)" if s.get("voice") else ""
+        with st.expander(f"{s['name']} · {s['best']}/{s['max']}점의 설명{how}"):
             st.write(s["explanation"])
             for sc in s["scores"]:
                 st.caption(f"{sc.get('name')} {sc.get('score')}/{sc.get('max')} - {sc.get('comment', '')}")
