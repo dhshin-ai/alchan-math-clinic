@@ -7,16 +7,16 @@ from core.data import logout_student
 from core.branding import get_branding, josa
 from core.ui import render_info_card, render_login_required_gate, render_page_header
 from features.archive import render_question_archive_cards
-from features.pass_tab import render_pass_card_vault, render_pass_grade_picker, render_stamp_board, render_streak_badge
+from core.explain_db import list_my_attempts
+from features.explain import render_class_picker
 from features.teacher import render_teacher_entry_point
 
 def render_my_page_tab():
-    render_page_header("person", "마이페이지", "내 오답노트와 PASS 기록을 모아 볼 수 있어요.", tone="alt")
+    render_page_header("person", "마이페이지", "내 설명 기록과 오답노트를 모아 볼 수 있어요.", tone="alt")
 
     if not st.session_state.authenticated:
         render_login_required_gate("마이페이지")
     else:
-        # A. 닉네임 + 스트릭 배지, B. 스탬프판 - 탭으로 가리지 않고 화면 맨 위에 항상 보이게
         render_info_card(
             "waving_hand", "반가워요", f"{st.session_state.student_name} 님",
             text=f"오늘도 {josa(get_branding()['tutor_name'], '이랑', '랑')} 목표한 미션, 완벽하게 끝내보자!",
@@ -25,7 +25,7 @@ def render_my_page_tab():
         grade_c1, grade_c2 = st.columns([3, 1])
         with grade_c1:
             grade_label = st.session_state.pass_grade or "아직 선택 안 함"
-            st.caption(f"🎓 개념 PASS 반/학년: **{grade_label}**")
+            st.caption(f"내 반: **{grade_label}** (설명 미션이 이 반 기준으로 나와요)")
         with grade_c2:
             if st.button("변경하기", icon=":material/edit:", key="mypage_change_grade_btn", use_container_width=True):
                 st.session_state["_show_grade_picker_in_mypage"] = not st.session_state.get(
@@ -33,23 +33,16 @@ def render_my_page_tab():
                 )
 
         if st.session_state.get("_show_grade_picker_in_mypage"):
-            if render_pass_grade_picker("mypage", button_label="저장"):
+            if render_class_picker("mypage", button_label="저장"):
                 st.session_state["_show_grade_picker_in_mypage"] = False
-                st.success(f"✅ {st.session_state.pass_grade}로 변경했습니다!")
+                st.success(f"{st.session_state.pass_grade}로 바꿨어요!")
                 st.rerun()
 
-        render_streak_badge(st.session_state.pass_records)
-        render_stamp_board(st.session_state.pass_records)
+        render_my_explain_records()
         st.markdown("---")
 
-        # C. 오답노트 / PASS 포토카드 보관함만 st.tabs로 분리
-        tab_notes, tab_vault = st.tabs([":material/edit_note: 오답노트", ":material/style: PASS 포토카드"])
-
-        with tab_notes:
-            render_question_archive_cards()
-
-        with tab_vault:
-            render_pass_card_vault()
+        st.markdown("##### 오답노트")
+        render_question_archive_cards()
 
     if st.session_state.authenticated:
         st.markdown("---")
@@ -60,3 +53,26 @@ def render_my_page_tab():
     # 로그인 여부와 무관하게 화면 맨 아래에 항상 둔다 - 선생님은 학생으로 로그인할
     # 필요 없이 바로 여기서 대시보드로 들어간다.
     render_teacher_entry_point()
+
+
+def render_my_explain_records():
+    """'설명해 봐' Lv3 기록 (최근순). 같은 미션은 최고 점수 1개만."""
+    st.markdown("##### 내 설명 기록")
+    best = {}
+    for a in list_my_attempts(st.session_state.get("kakao_id")):
+        if (a.get("detail") or {}).get("finished"):
+            continue
+        mid = a.get("mission_id")
+        if mid not in best or (a.get("score") or 0) > (best[mid].get("score") or 0):
+            best[mid] = a
+    if not best:
+        st.caption("아직 설명 기록이 없어요. '설명' 탭에서 오늘의 미션에 도전해 보자!")
+        return
+    for a in list(best.values())[:10]:
+        detail = a.get("detail") or {}
+        score = f"{a.get('score')}/{a.get('max_score')}점"
+        when = str(a.get("created_at") or "")[:10]
+        with st.expander(f"{when} · {score}{' · 통과' if a.get('passed') else ''}"):
+            st.write(a.get("explanation") or "")
+            if detail.get("missing_sentence"):
+                st.caption("이 문장을 넣으면 만점: " + detail["missing_sentence"])

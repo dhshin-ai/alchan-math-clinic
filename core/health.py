@@ -21,6 +21,8 @@ REQUIRED = {
     "problem_solutions": ["book_title", "problem_code", "chapter_name", "reference_steps", "pitfalls",
                           "updated_at"],
     "academies": ["id", "name", "join_code"],
+    "explain_missions": ["id", "academy_id", "class_name", "mission_date", "pack"],
+    "explain_attempts": ["mission_id", "kakao_id", "level", "score", "passed", "detail"],
 }
 REQUIRED_BUCKETS = ["student_uploads", "ocr-corrections"]
 

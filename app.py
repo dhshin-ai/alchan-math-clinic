@@ -8,7 +8,7 @@
   core/ui.py            공용 화면 요소(CSS, 오류 안내, 수식 렌더링)
   features/clinic.py    ❓ 질문 / 🔍 첨삭 탭
   features/handwriting.py  손글씨·펜 풀이 판독과 검증
-  features/pass_tab.py  💮 개념PASS
+  features/explain.py  🗣️ 설명해 봐 (설명하기 훈련, 개념 PASS 대체)
   features/my_page.py   👤 마이
   features/teacher.py   👨‍🏫 선생님 대시보드
 """
@@ -52,11 +52,11 @@ sys._alchan_code_version = _code_version
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supabase
 from core.academy import render_academy_join_gate
 from core.branding import get_branding, remember_academy_from_url
-from core.data import exchange_kakao_code, load_student_data, persist_current_student
+from core.data import exchange_kakao_code, load_student_data
 from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
 from features.my_page import render_my_page_tab
-from features.pass_tab import render_pass_tab
+from features.explain import render_explain_tab
 from features.teacher import render_teacher_dashboard
 
 # 🎨 학원이 나눠준 링크(?academy=코드)로 들어왔으면 그 학원 이름으로 화면을 보여준다.
@@ -141,7 +141,7 @@ if "pass_grade" not in st.session_state:
     st.session_state.pass_grade = ""
 if "teacher_mode" not in st.session_state:
     st.session_state.teacher_mode = False
-if "selected_mode" not in st.session_state:
+if st.session_state.get("selected_mode") not in MODE_OPTIONS:  # 없거나, 예전 탭 이름(💮 개념PASS)이 남은 경우
     st.session_state.selected_mode = MODE_OPTIONS[0]
 
 # ==========================================
@@ -152,8 +152,8 @@ if "selected_mode" not in st.session_state:
 # PASS 탭에 떨어진다. 한 번 반영한 뒤 쿼리 파라미터를 지워야 - 안 지우면 다른 탭을
 # 눌러도 다음 리런마다 계속 PASS 탭으로 되돌아가 버린다.
 # ==========================================
-if st.query_params.get("tab") == "pass":
-    st.session_state.selected_mode = "💮 개념PASS"
+if st.query_params.get("tab") in ("pass", "explain"):
+    st.session_state.selected_mode = "🗣️ 설명"
     st.query_params.clear()
 
 st.markdown(
@@ -264,7 +264,7 @@ if render_academy_join_gate():
 MODE_NAV_LABELS = {
     "❓ 질문": ":material/help: 질문",
     "🔍 첨삭": ":material/fact_check: 첨삭",
-    "💮 개념PASS": ":material/workspace_premium: PASS",
+    "🗣️ 설명": ":material/record_voice_over: 설명",
     "👤 마이": ":material/person: 마이",
 }
 # st.tabs는 파이썬에서 활성 탭을 지정할 방법이 없어 카카오 로그인 리다이렉트 후
@@ -283,7 +283,7 @@ if st.session_state.selected_mode == "❓ 질문":
     render_question_clinic_tab()
 elif st.session_state.selected_mode == "🔍 첨삭":
     render_mistake_review_tab()
-elif st.session_state.selected_mode == "💮 개념PASS":
-    render_pass_tab()
+elif st.session_state.selected_mode == "🗣️ 설명":
+    render_explain_tab()
 elif st.session_state.selected_mode == "👤 마이":
     render_my_page_tab()
