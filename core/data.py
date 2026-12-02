@@ -3,7 +3,6 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 from datetime import datetime
-from datetime import timedelta
 from datetime import timezone
 from urllib.parse import quote
 import base64
@@ -11,72 +10,8 @@ import io
 import requests
 import streamlit as st
 import uuid
-from core.branding import get_branding
 from core.academy import insert_with_academy, student_academy_id, teacher_academy_id
 from core.config import KAKAO_CLIENT_ID, KAKAO_REDIRECT_URI, KST, qrcode, supabase
-
-@st.cache_data(ttl=600)
-def load_daily_pass_scope(academy_id=None):
-    """선생님이 학년별로 지정해 둔 '오늘의 개념 범위'를 daily_missions 테이블에서 불러온다.
-
-    실제 Supabase 테이블은 (id, grade, concept_text, created_at)만 있고 날짜/유니크
-    제약이 없는 단순 로그성 테이블이다 - 출제할 때마다 새 행이 쌓이므로, 오늘 KST 기준
-    하루 범위의 행 중 학년별로 가장 최근(created_at 내림차순 첫 번째) 것만 골라 '오늘의
-    미션'으로 삼는다. 없는 학년이나 Supabase 미설정 시에는 빈 문자열로 채운 기본값을
-    돌려준다. 선생님이 '✍️ 직접 입력'으로 PASS_GRADE_LEVELS에 없는 학년명을 등록했을
-    수도 있으므로, 그런 키도 걸러내지 않고 그대로 담아 돌려준다(학생 화면의 학년 버튼
-    목록이 이 값으로 결정됨).
-
-    수업이 끝나는 순간 학생 전원이 QR로 동시 접속하면서 DB를 반복 조회해 생기는
-    병목을 막기 위해 st.cache_data(ttl=600)로 10분간 캐시한다 - 선생님이 새 미션을
-    출제하면 upsert_daily_mission()이 이 캐시를 즉시 비워 다음 조회부터 바로 반영된다.
-    """
-    result = {grade: "" for grade in get_branding(academy_id)["pass_grades"]}
-    if not supabase:
-        return result
-    try:
-        day_start = datetime.now(KST).replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end = day_start + timedelta(days=1)
-        query = (
-            supabase.table("daily_missions")
-            .select("grade, concept_text, created_at")
-            .gte("created_at", day_start.isoformat())
-            .lt("created_at", day_end.isoformat())
-        )
-        if academy_id:  # 🏫 우리 학원 선생님이 낸 미션만
-            query = query.eq("academy_id", academy_id)
-        res = query.order("created_at", desc=True).execute()
-        seen_grades = set()
-        for row in (res.data or []):
-            grade = row.get("grade")
-            if grade and grade not in seen_grades:
-                result[grade] = row.get("concept_text") or ""
-                seen_grades.add(grade)
-    except Exception:
-        pass
-    return result
-
-
-def upsert_daily_mission(grade, mission_text):
-    """선생님 대시보드의 단일 '🚀 오늘의 개념 PASS 출제' 카드에서 학년 1개의 미션을
-    daily_missions에 저장한다.
-
-    실제 테이블 컬럼은 grade/concept_text뿐이고(id/created_at는 테이블 기본값으로
-    자동 채워짐) grade에 대한 유니크 제약이 없으므로 upsert가 아니라 매번 새 행을
-    INSERT한다 - 같은 학년을 오늘 여러 번 출제하면 여러 행이 쌓이고, 그중 가장 최근
-    것을 load_daily_pass_scope()가 '오늘의 미션'으로 골라 보여준다.
-    """
-    if not supabase:
-        return False, "Supabase 연결 정보(SUPABASE_URL/SUPABASE_SERVICE_KEY)가 설정되지 않았습니다."
-    try:
-        insert_with_academy(
-            "daily_missions", {"grade": grade, "concept_text": mission_text.strip()}, teacher_academy_id()
-        )
-        load_daily_pass_scope.clear()
-        return True, ""
-    except Exception as e:
-        return False, str(e)
-
 
 def generate_qr_png_bytes(url):
     """학생들이 폰 카메라로 찍으면 바로 접속되는 큰 QR코드 PNG를 만든다.
@@ -97,54 +32,6 @@ def generate_qr_png_bytes(url):
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
-
-
-def fetch_pass_records_for_date(date_str, grade="전체"):
-    """선생님 대시보드 '📊 개념 PASS 실시간 현황'용: 특정 날짜(KST 기준 하루)의
-    pass_records를 users와 조인해서 최신순으로 가져온다. grade가 '전체'가 아니면
-    그 학년(PASS 학년 = users.pass_grade)만 남긴다.
-
-    '데이터 0건'과 '조회 실패'를 구분해야 하므로 (성공 여부, 행 목록, 에러 메시지)
-    튜플로 돌려준다.
-
-    users.pass_grade 컬럼이 라이브 환경에 아직 없는 경우(42703)를 대비해, 먼저
-    pass_grade까지 포함한 조인을 시도하고 실패하면 nickname만 조인해서 한 번 더
-    시도한다 - 그러면 목록 자체는 깨지지 않고 나오되, 학년 필터/학년 칼럼은
-    컬럼이 생기기 전까지만 비어 보인다. users.student_grade는 '질문/첨삭' 탭의
-    과목명(예: 공통수학1)이라 PASS 학년(중2, 고1(원종) 등)과 값 자체가 다르므로
-    대체값으로 쓰지 않는다 - 그 컬럼은 이전 작업에서 이미 users 테이블에 없는
-    것으로 확인되어 제거했다.
-    """
-    if not supabase:
-        return False, [], "Supabase 연결 정보(SUPABASE_URL/SUPABASE_SERVICE_KEY)가 설정되지 않았습니다."
-    try:
-        day_start = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=KST)
-        day_end = day_start + timedelta(days=1)
-
-        academy_id = teacher_academy_id()
-
-        def _query(select_str):
-            query = (
-                supabase.table("pass_records")
-                .select(select_str)
-                .gte("created_at", day_start.isoformat())
-                .lt("created_at", day_end.isoformat())
-            )
-            if academy_id:  # 🏫 우리 학원 학생 기록만
-                query = query.eq("academy_id", academy_id)
-            return query.order("created_at", desc=True).execute()
-
-        try:
-            res = _query("*, users(nickname, pass_grade)")
-        except Exception:
-            res = _query("*, users(nickname)")
-
-        rows = res.data or []
-        if grade and grade != "전체":
-            rows = [r for r in rows if _embedded_user(r).get("pass_grade") == grade]
-        return True, rows, ""
-    except Exception as e:
-        return False, [], str(e)
 
 
 def get_kakao_login_url(state=None):
@@ -314,9 +201,8 @@ def load_student_data(kakao_id):
 def persist_current_student():
     """로그인한 학생의 users 행(닉네임/PASS용 학년)을 upsert한다.
 
-    대화 기록(chat_history)과 PASS 기록(pass_records)은 발생하는 그 순간
-    upsert_question_archive_entry() / insert_pass_record()가 각각 자기 테이블에
-    바로 써 넣으므로, 여기서는 users 한 줄만 최신 상태로 맞추면 된다.
+    대화 기록(chat_history)은 발생하는 그 순간 upsert_question_archive_entry()가
+    자기 테이블에 바로 써 넣으므로, 여기서는 users 한 줄만 최신 상태로 맞추면 된다.
 
     student_grade('질문/첨삭' 과목)는 넣지 않는다 - 실제 Supabase users 테이블에 그
     컬럼이 없어서(42703) 포함시키면 이 upsert 전체가 매번 조용히 실패했다. pass_grade도
@@ -391,25 +277,6 @@ def upsert_question_archive_entry(state_prefix, feature_label, messages_key):
             }, student_academy_id())
         except Exception:
             pass
-
-
-def insert_pass_record(topic, concept_summary):
-    """PASS 통과 1건을 pass_records 테이블에 즉시 저장한다.
-
-    pass_records 테이블에는 completed_at 컬럼이 없다(42703) - 통과 시각은
-    Supabase 기본값으로 자동 채워지는 created_at을 그대로 쓴다.
-    """
-    kakao_id = st.session_state.get("kakao_id")
-    if not (supabase and kakao_id):
-        return
-    try:
-        insert_with_academy("pass_records", {
-            "kakao_id": kakao_id,
-            "topic": topic,
-            "concept_summary": concept_summary,
-        }, student_academy_id())
-    except Exception:
-        pass
 
 
 OCR_CORRECTION_BUCKET = "ocr-corrections"
