@@ -12,6 +12,7 @@ import anthropic
 import base64
 import io
 import streamlit as st
+from features.wrong_notes import remember_review_result, render_note_builder
 from core.unit_rules import method_notes_block
 from core.branding import get_branding, josa
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key, st_cropper
@@ -235,6 +236,8 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
         st.session_state.pop(crop_key, None)
         st.session_state.pop(draft_key, None)
         st.session_state.pop(ocr_edit_widget_key, None)
+        for _k in ("note_seed", "note", "note_saved", "note_reflection"):
+            st.session_state.pop(f"{state_prefix}_{_k}", None)
 
         p_bytes = uploaded_problem.getvalue()
 
@@ -568,6 +571,9 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     "api_text": draft["api_text"],
                 })
                 st.session_state[messages_key].append({"role": "assistant", "content": bot_reply})
+                if with_solution_uploader:
+                    # 📒 오답노트 재료: 이 첨삭 결과를 '오답노트로 정리하기'에 쓴다 (features/wrong_notes.py)
+                    remember_review_result(state_prefix, draft, edited_text, feedback_text)
                 log_to_slack_and_gsheet(
                     st.session_state.student_name, st.session_state.student_grade, mode, "풀이 검토 사진 제출", bot_reply,
                     skip_telegram=True,
@@ -602,6 +608,9 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 _render_clinic_message(msg)
     for msg in recent:
         _render_clinic_message(msg)
+
+    if with_solution_uploader:
+        render_note_builder(state_prefix)  # 📒 오답노트로 정리하기
 
     # ==========================================
     # 🆘 학생 구출용 퀵 액션 버튼 (AI가 답변한 직후에만 노출)
