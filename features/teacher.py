@@ -431,6 +431,23 @@ def render_teacher_dashboard():
             st.rerun()
         return
 
+    # ---------- 맨 위: 누가 어느 학원으로 들어왔는지 + 종료 ----------
+    my_academy_id = teacher_academy_id()
+    my_academy = (get_academy(my_academy_id) or {}) if my_academy_id else {}
+    top_c1, top_c2 = st.columns([4, 1])
+    with top_c1:
+        st.subheader("PROOV 선생님 대시보드")
+        who = "총괄 관리자" if owner else f"{st.session_state.get('teacher_name') or ''} 선생님"
+        academy_line = (
+            f" · **{my_academy.get('name', '')}** · 학생용 학원 코드 **{my_academy.get('join_code', '')}**"
+            if my_academy else ""
+        )
+        st.caption(f"{who}{academy_line}")
+    with top_c2:
+        if st.button("종료", icon=":material/logout:", use_container_width=True, key="teacher_dashboard_exit"):
+            logout_teacher()
+            st.rerun()
+
     # 🏫 총괄 관리자는 어느 학원을 볼지 고른다
     if owner and academies_enabled():
         academies = list_academies()
@@ -445,83 +462,68 @@ def render_teacher_dashboard():
                 key="owner_view_academy_id",
             )
 
-    # 🏫 지금 보고 있는 학원 + 학생에게 알려줄 학원 코드
-    my_academy_id = teacher_academy_id()
-    if my_academy_id:
-        my_academy = get_academy(my_academy_id) or {}
-        st.info(
-            f"🏫 **{my_academy.get('name', '')}** 대시보드예요. 새 학생에게는 학원 코드 "
-            f"**{my_academy.get('join_code', '')}** 를 알려 주세요 (처음 로그인할 때 한 번만 입력)."
-        )
-
-    # ==========================================
-    # 🛠️ DB 통신 상태 점검 - Supabase 연결/쓰기 정상 동작이 이미 확인됐으므로 평소에는
-    # 접어 두고, 나중에 다시 의심스러울 때만 펼쳐서 바로 재확인할 수 있게 둔다.
-    # ==========================================
-    if owner:
-        with st.expander("🛠️ DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)"):
-            if st.button(
-                "🚨 DB 강제 연결 및 쓰기 테스트 (student_questions)",
-                type="primary",
-                key="teacher_db_force_test_btn",
-            ):
-                if not supabase:
-                    st.error("🚨 Supabase Client 객체가 None입니다. Secrets 설정을 확인하세요.")
-                else:
-                    try:
-                        res = (
-                            supabase.table("student_questions")
-                            .insert({
-                                "problem_code": "TEST-000",
-                                "ai_feedback": "선생님 모드 직접 테스트",
-                                "ocr_text": "연결 확인",
-                            })
-                            .execute()
-                        )
-                        st.success(f"✅ DB 쓰기 성공! 반환 데이터: {res.data}")
-                    except Exception as e:
-                        st.error(f"❌ DB 통신 실패 에러 원문:\n{repr(e)}")
-
+    # ---------- 메뉴: 한 번에 한 화면만 ----------
+    menu_labels = {
+        "mission": ":material/record_voice_over: 설명 미션",
+        "records": ":material/forum: 학생 기록",
+        "solutions": ":material/menu_book: 해설·풀이 원칙",
+        "settings": ":material/settings: 설정",
+    }
+    if st.session_state.get("teacher_menu") not in menu_labels:
+        st.session_state["teacher_menu"] = "mission"
+    st.segmented_control(
+        "메뉴", list(menu_labels), format_func=lambda k: menu_labels[k],
+        key="teacher_menu", label_visibility="collapsed",
+    )
+    menu = st.session_state.get("teacher_menu") or "mission"
     st.markdown("---")
 
-    top_c1, top_c2 = st.columns([4, 1])
-    with top_c1:
-        st.subheader("PROOV 선생님 대시보드")
-        who = "총괄 관리자" if owner else f"{st.session_state.get('teacher_name') or ''} 선생님"
-        st.caption(f"{who}로 들어왔어요. 학생 질문·첨삭 기록과 설명 미션 현황을 한눈에 확인하세요.")
-    with top_c2:
-        if st.button("종료", icon=":material/logout:", use_container_width=True, key="teacher_dashboard_exit"):
-            logout_teacher()
-            st.rerun()
+    if menu == "mission":
+        tab_make, tab_status = st.tabs(["오늘 미션 내기", "반 현황"])
+        with tab_make:
+            render_explain_mission_maker()
+        with tab_status:
+            render_explain_class_status()
 
-    st.markdown("---")
+    elif menu == "records":
+        render_student_questions_dashboard_section()
 
-    render_student_questions_dashboard_section()
+    elif menu == "solutions":
+        if owner:
+            # 공통 해설 DB는 모든 학원이 같이 쓰는 자산이라 총괄 관리자만 고친다.
+            tab_rules, tab_db = st.tabs(["단원별 풀이 원칙", "해설 DB (자체 해설 만들기·등록)"])
+            with tab_rules:
+                render_unit_rules_section()
+            with tab_db:
+                render_solution_db_admin_section()
+        else:
+            render_unit_rules_section()
 
-    st.markdown("---")
+    else:  # settings
+        render_branding_settings_section()
+        if owner:
+            render_academy_admin_section()
+            st.markdown("---")
+            _render_db_write_test()
+        else:
+            render_change_password_section()
 
-    render_explain_mission_maker()
 
-    st.markdown("---")
-
-    render_explain_class_status()
-
-    st.markdown("---")
-
-    render_unit_rules_section()
-
-    st.markdown("---")
-
-    render_branding_settings_section()
-
-    st.markdown("---")
-    if owner:
-        # 공통 해설 DB는 모든 학원이 같이 쓰는 자산이라 총괄 관리자만 고친다.
-        render_solution_db_admin_section()
-        st.markdown("---")
-        render_academy_admin_section()
-    else:
-        render_change_password_section()
+def _render_db_write_test():
+    with st.expander("🛠️ DB 통신 상태 점검 (문제 있을 때만 펼쳐서 확인)"):
+        if st.button("DB 연결 및 쓰기 테스트 (student_questions)", type="primary", key="teacher_db_force_test_btn"):
+            if not supabase:
+                st.error("🚨 Supabase Client 객체가 None입니다. Secrets 설정을 확인하세요.")
+            else:
+                try:
+                    res = (
+                        supabase.table("student_questions")
+                        .insert({"problem_code": "TEST-000", "ai_feedback": "선생님 모드 직접 테스트", "ocr_text": "연결 확인"})
+                        .execute()
+                    )
+                    st.success(f"✅ DB 쓰기 성공! 반환 데이터: {res.data}")
+                except Exception as e:
+                    st.error(f"❌ DB 통신 실패 에러 원문:\n{repr(e)}")
 
 
 def render_academy_admin_section():
@@ -607,7 +609,6 @@ def render_branding_settings_section():
     if not academy_id:
         return
     brand = get_branding(academy_id)
-    st.markdown("---")
     with st.expander(f"🎨 우리 학원 화면 설정 ({brand['academy_name']})"):
         st.caption("학생 화면의 앱 이름, AI 선생님 호칭(예: '○○T의 역질문 힌트'), 첫 화면 인사, "
                    "개념PASS 반 목록을 정해요. 비워 두면 기본값을 써요.")
