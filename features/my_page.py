@@ -56,7 +56,7 @@ def render_my_page_tab():
 
 
 def render_my_explain_records():
-    """'설명해 봐' Lv3 기록 (최근순). 같은 미션은 최고 점수 1개만."""
+    """'설명 미션' Lv3 기록 (최근순). 같은 미션은 최고 점수 1개만."""
     st.markdown("##### 내 설명 기록")
     best = {}
     for a in list_my_attempts(st.session_state.get("kakao_id")):

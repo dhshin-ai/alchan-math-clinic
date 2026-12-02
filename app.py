@@ -8,7 +8,7 @@
   core/ui.py            공용 화면 요소(CSS, 오류 안내, 수식 렌더링)
   features/clinic.py    ❓ 질문 / 🔍 첨삭 탭
   features/handwriting.py  손글씨·펜 풀이 판독과 검증
-  features/explain.py  🗣️ 설명해 봐 (설명하기 훈련, 개념 PASS 대체)
+  features/explain.py  🗣️ 설명 미션 (설명하기 훈련, 개념 PASS 대체)
   features/my_page.py   👤 마이
   features/teacher.py   👨‍🏫 선생님 대시보드
 """

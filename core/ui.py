@@ -709,7 +709,7 @@ def inject_custom_css():
     }
     [class*="st-key-card_"] p strong { font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important; }
 
-    /* 🗣️ 설명해 봐 - 점수 카드 / 하원 허가증 / 순서 맞추기 문장 버튼 */
+    /* 🗣️ 설명 미션 - 점수 카드 / 하원 허가증 / 순서 맞추기 문장 버튼 */
     .explain-score { background: #FFFFFF; border: 1px solid var(--c-line); border-radius: 18px; padding: 1.1rem 1.2rem; margin: 0.3rem 0 0.9rem; text-align: center; }
     .explain-score.highlight { border-color: var(--c-teal); background: var(--c-teal-soft); }
     .explain-score-label { margin: 0; font-size: 0.85rem !important; font-weight: 600; color: var(--c-muted); }

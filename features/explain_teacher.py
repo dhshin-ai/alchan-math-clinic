@@ -1,4 +1,4 @@
-"""👨‍🏫 '설명해 봐' 선생님 화면: 오늘의 설명 미션 내기 + 반 현황.
+"""👨‍🏫 '설명 미션' 선생님 화면: 오늘의 설명 미션 내기 + 반 현황.
 
 미션 만들기: 문제 사진(+선생님 자체 해설) → AI가 훈련 세트 초안 → 선생님이 확인·수정 → 반에 내기 → QR.
 반 현황: 참여·통과·Lv3 평균, 반 전체가 약한 기준, 학생별 단계·점수·빠진 부분, 학생 설명 원문.
@@ -42,7 +42,7 @@ def _render_qr(class_name):
         c1, c2, c3 = st.columns([1, 2, 1])
         with c2:
             st.image(qr_bytes, use_container_width=True)
-    st.caption(f"📱 {class_name} 학생들이 이 QR을 찍으면 바로 '설명해 봐' 화면으로 들어가요 → {qr_url}")
+    st.caption(f"📱 {class_name} 학생들이 이 QR을 찍으면 바로 '설명 미션' 화면으로 들어가요 → {qr_url}")
 
 
 def _render_draft_editor(draft):

@@ -1,4 +1,4 @@
-"""🗣️ 설명해 봐 - 설명하기 훈련 (개념 PASS를 대체).
+"""🗣️ 설명 미션 - 설명하기 훈련 (개념 PASS를 대체).
 
 학생: 오늘의 설명 미션(반별) → Lv1 빈칸 채우기 → Lv2 설명 순서 맞추기 → Lv3 내 말로 설명하기
       → 채점 기준표(개념·순서·용어)로 점수 + "이 문장만 넣으면 만점" → 통과하면 하원 허가증.
@@ -25,7 +25,7 @@ from core.data import persist_current_student
 from core.explain_db import insert_attempt, list_attempts_for_mission, load_mission_for, today_kst_iso
 from core.ui import get_response_text, render_info_card, render_login_required_gate, render_page_header, show_friendly_error
 
-FEATURE_NAME = "설명해 봐"
+FEATURE_NAME = "설명 미션"
 DEFAULT_RUBRIC = [
     {"name": "개념 정확성", "max": 3, "look_for": "핵심 개념·성질을 바르게 썼는지"},
     {"name": "논리적인 순서", "max": 3, "look_for": "왜 그런지 이유가 순서대로 이어지는지"},
