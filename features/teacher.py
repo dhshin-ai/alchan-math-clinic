@@ -21,6 +21,7 @@ import time
 from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import academies_enabled, get_academy, teacher_academy_id
 from core.branding import clear_branding_cache, get_branding, update_academy_branding
+from features.needed_solutions import render_needed_solutions_section
 from features.own_solution import render_own_solution_maker
 from core.teachers import (
     authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
@@ -353,6 +354,8 @@ def render_solution_db_admin_section():
         "교과과정 표준 해설을 등록해두면, 손글씨 첨삭에서 학생 풀이를 이 해설과 "
         "대조해 더 정밀하게 채점해요. 등록 안 된 문제는 기존 방식으로 자동 전환돼요."
     )
+
+    render_needed_solutions_section()
 
     tab_own, tab_single, tab_bulk = st.tabs(
         ["✏️ 내 풀이로 만들기 (자체 해설)", "✍️ 해설 텍스트로 등록", "📄 PDF 대량 등록 (Bulk)"]

@@ -167,7 +167,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     )
                 with pick_c2:
                     selected_problem_code = st.text_input(
-                        "🔢 문제 번호", value="0353", key=f"{state_prefix}_problem_code_input"
+                        "🔢 문제 번호", value="", placeholder="예: 0353", key=f"{state_prefix}_problem_code_input"
                     )
 
                 up_c1, up_c2 = st.columns(2)
@@ -354,7 +354,10 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 # 감지된 문제 번호가 있으면 그걸, 없으면 참조 태그로 잡힌 유형 코드를
                 # 남겨야 선생님 대시보드에서 "몇 번 문제/어떤 유형 첨삭 기록인지"가 바로
                 # 보인다 - matched_type_code는 참조용이라 없을 수도 있다(빈 문자열).
-                log_student_question(detected_code or matched_type_code, p_bytes, "", bot_reply)
+                log_student_question(
+                    detected_code or matched_type_code, p_bytes, "", bot_reply,
+                    book_title=selected_book_title if detected_code else "",
+                )
 
                 # 사진 제출 자체도 대화 기록에 남겨서 새로고침 후에도 사진 내역이 보이게 한다.
                 st.session_state[messages_key].append({
@@ -536,7 +539,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 # render_last_save_status_debug_card()가 다음 실행에서 그려준다.
                 log_student_question(
                     draft.get("problem_code") or "", draft.get("solution_image_bytes"),
-                    edited_text or "", feedback_text or "",
+                    edited_text or "", feedback_text or "", book_title=draft.get("book_title") or "",
                 )
 
                 st.session_state[messages_key].append({

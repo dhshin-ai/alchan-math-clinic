@@ -177,6 +177,16 @@ def render_own_solution_maker():
     )
     draft = st.session_state.get(f"{STATE}_draft")
 
+    # '🧩 해설이 필요한 문제'에서 '만들기'를 눌렀으면 교재명/번호를 채워 둔다 (위젯 생성 전에).
+    prefill = st.session_state.pop(f"{STATE}_prefill", None)
+    if prefill:
+        st.session_state[f"{STATE}_book"] = prefill.get("book", "")
+        st.session_state[f"{STATE}_code"] = prefill.get("code", "")
+        st.session_state.pop(f"{STATE}_draft", None)
+        draft = None
+        st.info(f"🧩 {prefill.get('book') or '(교재명 입력 필요)'} {prefill.get('code')} 해설을 만들어요. "
+                "문제 사진과 내 풀이를 올려 주세요.")
+
     c1, c2, c3 = st.columns(3)
     book = c1.text_input("교재명", key=f"{STATE}_book", placeholder="예: 쎈 중3-2")
     code = c2.text_input("문제 번호", key=f"{STATE}_code", placeholder="예: 0353")
