@@ -12,7 +12,7 @@ from features.explain import render_class_picker
 from features.teacher import render_teacher_entry_point
 
 def render_my_page_tab():
-    render_page_header("person", "마이페이지", "내 설명 기록과 오답노트를 모아 볼 수 있어요.", tone="alt")
+    render_page_header("person", "마이페이지", "내 설명 미션 기록과 오답노트를 모아 볼 수 있어요.", tone="alt")
 
     if not st.session_state.authenticated:
         render_login_required_gate("마이페이지")
@@ -56,7 +56,7 @@ def render_my_page_tab():
 
 
 def render_my_explain_records():
-    """'설명해 봐' Lv3 기록 (최근순). 같은 미션은 최고 점수 1개만."""
+    """'설명 미션' Lv3 기록 (최근순). 같은 미션은 최고 점수 1개만."""
     st.markdown("##### 내 설명 기록")
     best = {}
     for a in list_my_attempts(st.session_state.get("kakao_id")):

@@ -706,7 +706,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
 def render_question_clinic_tab():
     render_clinic_style_tab(
         feature_label="❓ 질문 클리닉",
-        title="질문 클리닉",
+        title="PROOV 질문",
         header_icon="help",
         mode="❓ 질문 클리닉 (스스로 풀어보기)",
         state_prefix="clinic",
@@ -718,7 +718,7 @@ def render_question_clinic_tab():
 def render_mistake_review_tab():
     render_clinic_style_tab(
         feature_label="🔍 오답 첨삭",
-        title="오답 첨삭",
+        title="PROOV 첨삭",
         header_icon="fact_check",
         mode="🔍 오답 첨삭 (문제 + 연습장)",
         state_prefix="review",

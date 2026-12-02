@@ -485,7 +485,7 @@ def render_teacher_dashboard():
 
     top_c1, top_c2 = st.columns([4, 1])
     with top_c1:
-        st.subheader("👨‍🏫 선생님 대시보드")
+        st.subheader("PROOV 선생님 대시보드")
         who = "총괄 관리자" if owner else f"{st.session_state.get('teacher_name') or ''} 선생님"
         st.caption(f"{who}로 들어왔어요. 학생 질문·첨삭 기록과 설명 미션 현황을 한눈에 확인하세요.")
     with top_c2:
@@ -611,7 +611,8 @@ def render_branding_settings_section():
         st.caption("학생 화면의 앱 이름, AI 선생님 호칭(예: '○○T의 역질문 힌트'), 첫 화면 인사, "
                    "개념PASS 반 목록을 정해요. 비워 두면 기본값을 써요.")
         with st.form(f"branding_form_{academy_id}"):
-            app_title = st.text_input("앱 이름", value=brand["app_title"], max_chars=40)
+            app_title = st.text_input("첫 화면 제목 (예: 다혜T의 수학)", value=brand["app_title"], max_chars=40,
+                                      help="맨 위 'PROOV · 학원 이름'은 자동으로 붙어요.")
             tutor_name = st.text_input("AI 선생님 호칭", value=brand["tutor_name"], max_chars=20,
                                        help="예: 다혜T, 김쌤, 선생님")
             welcome_text = st.text_area("첫 화면 인사", value=brand["welcome_text"], max_chars=200, height=80)
