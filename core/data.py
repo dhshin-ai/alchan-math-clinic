@@ -592,3 +592,21 @@ def fetch_student_questions():
         return True, (res.data or []), ""
     except Exception as e:
         return False, [], str(e)
+
+
+STUDENT_SESSION_KEYS = [
+    "authenticated", "student_name", "kakao_id",
+    "clinic_messages", "review_messages", "clinic_last_upload_key", "review_last_upload_key",
+    "clinic_archive_entry_id", "review_archive_entry_id", "question_archive",
+    "slack_thread_ts", "pass_topic", "pass_messages", "pass_completed", "pass_failed",
+    "pass_records", "pass_concept_summary", "pass_completed_date", "pass_completed_time",
+    "pass_card_bytes", "pass_grade", "pass_fail_archive_entry_id", "upload_mode", "clinic_ask_mode",
+    "academy_id",
+]
+
+
+def logout_student():
+    """학생 로그아웃: 진행 상태를 저장한 뒤 세션에서 학생 정보를 지운다."""
+    persist_current_student()
+    for key in STUDENT_SESSION_KEYS:
+        st.session_state.pop(key, None)

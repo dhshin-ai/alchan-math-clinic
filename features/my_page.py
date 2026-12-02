@@ -3,6 +3,7 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 import streamlit as st
+from core.data import logout_student
 from core.branding import get_branding, josa
 from core.ui import render_info_card, render_login_required_gate, render_page_header
 from features.archive import render_question_archive_cards
@@ -49,6 +50,12 @@ def render_my_page_tab():
 
         with tab_vault:
             render_pass_card_vault()
+
+    if st.session_state.authenticated:
+        st.markdown("---")
+        if st.button("로그아웃", icon=":material/logout:", type="tertiary", key="mypage_logout_btn"):
+            logout_student()
+            st.rerun()
 
     # 로그인 여부와 무관하게 화면 맨 아래에 항상 둔다 - 선생님은 학생으로 로그인할
     # 필요 없이 바로 여기서 대시보드로 들어간다.

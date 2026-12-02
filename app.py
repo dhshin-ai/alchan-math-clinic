@@ -174,27 +174,8 @@ if not supabase:
         "로그인·질문·PASS 기록이 저장되지 않습니다. (선생님에게 문의)"
     )
 
-# ==========================================
-# 🔓 로그아웃 (사이드바, 학생 화면은 그대로 평범한 접힌 사이드바)
-# "선생님 모드" 진입은 태블릿/모바일에서 사이드바를 열기 번거로워서
-# '👤 마이페이지' 화면 맨 아래의 render_teacher_entry_point()로 옮겼다.
-# (메인 화면에는 로그인 상태를 알리는 텍스트를 일절 띄우지 않는다)
-# ==========================================
-with st.sidebar:
-    if st.session_state.authenticated:
-        if st.button("🔓 로그아웃", use_container_width=True, key="sidebar_logout_btn"):
-            persist_current_student()
-            for key in [
-                "authenticated", "student_name", "kakao_id",
-                "clinic_messages", "review_messages", "clinic_last_upload_key", "review_last_upload_key",
-                "clinic_archive_entry_id", "review_archive_entry_id", "question_archive",
-                "slack_thread_ts", "pass_topic", "pass_messages", "pass_completed", "pass_failed",
-                "pass_records", "pass_concept_summary", "pass_completed_date", "pass_completed_time",
-                "pass_card_bytes", "pass_grade", "pass_fail_archive_entry_id", "upload_mode", "clinic_ask_mode",
-                "academy_id",
-            ]:
-                st.session_state.pop(key, None)
-            st.rerun()
+# 로그아웃은 사이드바(아이패드에서 펼쳐져 보여 지저분함) 대신 '마이' 탭 맨 아래로 옮겼다.
+# (core/data.py의 logout_student)
 
 if st.session_state.teacher_mode:
     render_teacher_dashboard()
