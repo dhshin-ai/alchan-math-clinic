@@ -28,12 +28,14 @@ REQUIRED = {
 REQUIRED_BUCKETS = ["student_uploads", "ocr-corrections"]
 
 
-def _bucket_names():
-    buckets = supabase.storage.list_buckets() or []
-    names = set()
-    for b in buckets:
-        names.add(b.get("name") if isinstance(b, dict) else getattr(b, "name", None))
-    return names
+def _buckets():
+    """{버킷 이름: 공개 여부}"""
+    out = {}
+    for b in supabase.storage.list_buckets() or []:
+        name = b.get("name") if isinstance(b, dict) else getattr(b, "name", None)
+        public = b.get("public") if isinstance(b, dict) else getattr(b, "public", None)
+        out[name] = bool(public)
+    return out
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -81,10 +83,15 @@ def check_db_health():
         }
 
     try:
-        have = _bucket_names()
+        have = _buckets()
         for b in REQUIRED_BUCKETS:
             if b not in have:
                 problems.append(f"사진 저장소(버킷) `{b}` 이(가) 없어요.")
+            elif have[b]:
+                problems.append(
+                    f"학생 사진 저장소 `{b}` 이(가) 공개 상태예요 (주소만 알면 누구나 볼 수 있음). "
+                    "migrations/010_private_photos.sql 을 실행해 비공개로 바꿔 주세요."
+                )
     except Exception as e:
         problems.append(f"사진 저장소 목록을 확인하지 못했어요: {str(e)[:120]}")
 

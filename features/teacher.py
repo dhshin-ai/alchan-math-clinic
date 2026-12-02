@@ -15,6 +15,7 @@ import hmac
 import json
 import re
 import streamlit as st
+from core.storage import show_student_photo
 import time
 from core.config import MODEL_NAME, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import academies_enabled, get_academy, teacher_academy_id
@@ -80,7 +81,7 @@ def render_student_questions_dashboard_section():
         created_label = _iso_to_kst_label(row.get("created_at"))
         with st.expander(f"👤 {student} · {feature_label} · {problem_label} · {created_label}"):
             if row.get("image_url"):
-                st.image(row["image_url"], width=280)
+                show_student_photo(row["image_url"], width=280)
             st.markdown("**🙋 질문 내용**" if _is_general_question(row) else "**📝 OCR 텍스트**")
             st.code(row.get("ocr_text") or "-")
             st.markdown("**🤖 AI 답변**" if _is_general_question(row) else "**🤖 AI 피드백**")
