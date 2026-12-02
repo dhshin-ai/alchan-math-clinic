@@ -3,6 +3,7 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 import streamlit as st
+from core.storage import show_student_photo
 from core.branding import get_branding
 from core.config import supabase
 from core.data import _iso_to_kst_label
@@ -79,7 +80,7 @@ def render_question_archive_cards():
             created_label = _iso_to_kst_label(row.get("created_at"))
             with st.expander(f"{feature_label} · {problem_label} · {created_label}"):
                 if row.get("image_url"):
-                    st.image(row["image_url"], width=280)
+                    show_student_photo(row["image_url"], width=280)
                 if row.get("ocr_text"):
                     st.markdown("**🙋 학생 질문**" if _is_general_question(row) else "**📝 판독된 풀이**")
                     st.code(row["ocr_text"])
