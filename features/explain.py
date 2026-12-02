@@ -17,6 +17,7 @@ import re
 
 import anthropic
 import streamlit as st
+from core.unit_rules import method_notes_block
 
 from core.academy import student_academy_id
 from core.branding import get_branding, josa
@@ -221,7 +222,8 @@ def generate_explain_pack(problem_bytes=None, problem_mime=None, solution_row=No
     if teacher_note.strip():
         content.append({"type": "text", "text": f"[선생님 메모] {teacher_note.strip()}"})
     content.append({"type": "text", "text": "이 문제로 설명하기 훈련 세트를 만들어 save_explain_pack 도구로 제출해줘."})
-    return normalize_pack(_call_tool(PACK_SYSTEM_PROMPT, content, PACK_TOOL, max_tokens=4000))
+    system = PACK_SYSTEM_PROMPT + method_notes_block(for_teacher=True)
+    return normalize_pack(_call_tool(system, content, PACK_TOOL, max_tokens=4000))
 
 
 def grade_explanation(pack, explanation):
@@ -232,7 +234,8 @@ def grade_explanation(pack, explanation):
         f"[학생 설명]\n{explanation.strip()}\n\ngrade_explanation 도구로 채점 결과를 제출해줘."
     )}]
     data = _call_tool(
-        GRADE_SYSTEM_PROMPT + f"\n\n선생님 이름: {get_branding()['tutor_name']}", content, GRADE_TOOL, max_tokens=1500
+        GRADE_SYSTEM_PROMPT + f"\n\n선생님 이름: {get_branding()['tutor_name']}" + method_notes_block(),
+        content, GRADE_TOOL, max_tokens=1500
     )
     # 기준표와 이름/만점을 맞춰서 점수를 정리한다 (AI가 기준을 빼먹거나 만점을 바꿔도 안전하게)
     by_name = {str(s.get("name", "")).strip(): s for s in data.get("scores") or []}

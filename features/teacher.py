@@ -22,6 +22,7 @@ from core.branding import clear_branding_cache, get_branding, update_academy_bra
 from features.needed_solutions import render_needed_solutions_section
 from features.own_solution import render_own_solution_maker
 from features.explain_teacher import render_explain_class_status, render_explain_mission_maker
+from features.unit_rules_admin import render_unit_rules_section
 from core.teachers import (
     authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
@@ -503,6 +504,10 @@ def render_teacher_dashboard():
     st.markdown("---")
 
     render_explain_class_status()
+
+    st.markdown("---")
+
+    render_unit_rules_section()
 
     st.markdown("---")
 
