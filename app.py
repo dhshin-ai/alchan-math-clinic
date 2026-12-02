@@ -1,4 +1,4 @@
-"""다혜T의 1:1 수학 클리닉 - 진입점.
+"""PROOV (학원용 수학 AI) - 진입점. 학원 이름·선생님 이름은 core/branding.py 값으로 산다.
 
 이 파일은 페이지 설정, 세션 초기화, 로그인 처리, 탭 이동만 담당한다.
 실제 기능은 아래 모듈에 있다:
@@ -8,7 +8,7 @@
   core/ui.py            공용 화면 요소(CSS, 오류 안내, 수식 렌더링)
   features/clinic.py    ❓ 질문 / 🔍 첨삭 탭
   features/handwriting.py  손글씨·펜 풀이 판독과 검증
-  features/explain.py  🗣️ 설명해 봐 (설명하기 훈련, 개념 PASS 대체)
+  features/explain.py  🗣️ 설명 미션 (설명하기 훈련, 개념 PASS 대체)
   features/my_page.py   👤 마이
   features/teacher.py   👨‍🏫 선생님 대시보드
 """
@@ -51,7 +51,7 @@ sys._alchan_code_version = _code_version
 
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supabase
 from core.academy import render_academy_join_gate
-from core.branding import get_branding, remember_academy_from_url
+from core.branding import get_branding, remember_academy_from_url, PRODUCT_NAME
 from core.data import exchange_kakao_code, load_student_data
 from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
@@ -64,7 +64,7 @@ remember_academy_from_url()
 BRAND = get_branding()
 
 st.set_page_config(
-    page_title=BRAND["app_title"],
+    page_title=f"{PRODUCT_NAME} · {BRAND['academy_name']}",
     page_icon="👩‍🏫",
     layout="centered",  # 모바일 앱 셸 - 480px 폭으로 CSS에서 한 번 더 강제한다
     initial_sidebar_state="expanded",
@@ -159,7 +159,7 @@ if st.query_params.get("tab") in ("pass", "explain"):
 st.markdown(
     f"""
     <header class="app-hero">
-        <p class="app-hero-date">{html.escape(get_today_kst_label())}</p>
+        <p class="app-hero-kicker"><span class="proov-mark">{PRODUCT_NAME}</span><span class="app-hero-academy">{html.escape(BRAND['academy_name'])}</span><span class="app-hero-date">{html.escape(get_today_kst_label())}</span></p>
         <h1 class="app-hero-title">{html.escape(BRAND['app_title'])}</h1>
         <p class="app-hero-text">{html.escape(BRAND['welcome_text'])}</p>
     </header>

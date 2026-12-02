@@ -12,6 +12,10 @@ import streamlit as st
 from core.academy import TEACHER_ACADEMY_CODE, academies_enabled, find_academy_by_code, teacher_academy_id
 from core.config import PASS_GRADE_LEVELS, supabase
 
+# 제품 이름 - 모든 학원 화면에 공통으로 붙는다. 학원 이름·선생님 이름은 아래 브랜딩 값이 그대로 산다.
+PRODUCT_NAME = "PROOV"
+PRODUCT_TAGLINE = "학원용 수학 AI"
+
 # 예전 화면 그대로 (마이그레이션 전 / 알찬학원)
 LEGACY_BRAND = {
     "academy_id": None,
@@ -54,7 +58,8 @@ def _brand_for(academy_id):
     row = rows[0]
     name = (row.get("name") or "").strip() or "우리 학원"
     tutor = (row.get("tutor_name") or "").strip() or "선생님"
-    app_title = (row.get("app_title") or "").strip() or f"{name} 수학 클리닉"
+    has_tutor = bool((row.get("tutor_name") or "").strip())
+    app_title = (row.get("app_title") or "").strip() or (f"{tutor}의 수학" if has_tutor else f"{name} 수학")
     grades = row.get("pass_grades")
     if not isinstance(grades, list) or not [g for g in grades if str(g).strip()]:
         grades = DEFAULT_PASS_GRADES

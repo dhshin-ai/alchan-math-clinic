@@ -500,7 +500,11 @@ def inject_custom_css():
 
     /* 첫 화면 머리말 (app.py의 .app-hero) */
     .app-hero { padding: 0.4rem 0.1rem 1rem; }
+    .app-hero-kicker { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; font-size: 0.82rem; }
+    .proov-mark { font-weight: 900; letter-spacing: 0.08em; color: #FFFFFF; background: var(--c-navy); border-radius: 6px; padding: 0.12rem 0.5rem; font-size: 0.78rem; }
+    .app-hero-academy { font-weight: 700; color: var(--c-navy); }
     .app-hero-date { margin: 0; font-size: 0.82rem; font-weight: 500; color: var(--c-muted); }
+    .app-hero-date::before { content: "·"; margin-right: 0.45rem; color: var(--c-line-strong); }
     .app-hero-title { margin: 0.25rem 0 0; font-size: 1.6rem; line-height: 1.25; font-weight: 900; color: var(--c-navy); letter-spacing: -0.02em; }
     .app-hero-text { margin: 0.45rem 0 0; font-size: 0.92rem; line-height: 1.55; color: var(--c-muted); }
 
@@ -709,7 +713,7 @@ def inject_custom_css():
     }
     [class*="st-key-card_"] p strong { font-size: 1rem !important; font-weight: 700 !important; color: var(--c-ink) !important; }
 
-    /* 🗣️ 설명해 봐 - 점수 카드 / 하원 허가증 / 순서 맞추기 문장 버튼 */
+    /* 🗣️ 설명 미션 - 점수 카드 / 하원 허가증 / 순서 맞추기 문장 버튼 */
     .explain-score { background: #FFFFFF; border: 1px solid var(--c-line); border-radius: 18px; padding: 1.1rem 1.2rem; margin: 0.3rem 0 0.9rem; text-align: center; }
     .explain-score.highlight { border-color: var(--c-teal); background: var(--c-teal-soft); }
     .explain-score-label { margin: 0; font-size: 0.85rem !important; font-weight: 600; color: var(--c-muted); }
