@@ -606,8 +606,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
     # 길어진 현재 대화만 오래된 턴은 접어서 최근 1턴만 바로 보이게 한다.
     # ==========================================
     history = st.session_state[messages_key]
-    if not history:
-        st.info("👋 아직 질문이 없어요. 사진을 올려서 새로운 질문을 시작해봐!")
+    # (빈 화면 안내는 위의 방식 선택 카드가 대신한다)
     older, recent = (history[:-2], history[-2:]) if len(history) > 2 else ([], history)
     if older:
         with st.expander("📝 이전 질문/기록 보기", expanded=False):
@@ -642,7 +641,12 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
     # ==========================================
     # 💬 심플 대화 입력창 (카톡 스타일)
     # ==========================================
-    if prompt := st.chat_input(f"{get_branding()['tutor_name']} 질문에 답하거나 궁금한 점을 적어주세요...", key=f"{state_prefix}_chat_input"):
+    # 입력창은 방식을 고른 뒤에만 보인다 - 첨삭은 사진을 올려 대화가 시작된 뒤,
+    # 질문은 '글로' 고르거나 대화가 시작된 뒤.
+    show_chat_input = bool(st.session_state[messages_key]) or (
+        not with_solution_uploader and st.session_state.get(f"{state_prefix}_ask_mode") == "text"
+    )
+    if show_chat_input and (prompt := st.chat_input(f"{get_branding()['tutor_name']} 질문에 답하거나 궁금한 점을 적어주세요...", key=f"{state_prefix}_chat_input")):
         st.session_state[messages_key].append({"role": "user", "content": prompt})
         st.rerun()
 

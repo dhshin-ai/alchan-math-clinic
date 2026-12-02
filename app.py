@@ -8,7 +8,7 @@
   core/ui.py            공용 화면 요소(CSS, 오류 안내, 수식 렌더링)
   features/clinic.py    ❓ 질문 / 🔍 첨삭 탭
   features/handwriting.py  손글씨·펜 풀이 판독과 검증
-  features/pass_tab.py  💮 개념PASS
+  features/explain.py  🗣️ 설명해 봐 (설명하기 훈련, 개념 PASS 대체)
   features/my_page.py   👤 마이
   features/teacher.py   👨‍🏫 선생님 대시보드
 """
@@ -52,11 +52,11 @@ sys._alchan_code_version = _code_version
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supabase
 from core.academy import render_academy_join_gate
 from core.branding import get_branding, remember_academy_from_url
-from core.data import exchange_kakao_code, load_student_data, persist_current_student
+from core.data import exchange_kakao_code, load_student_data
 from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
 from features.my_page import render_my_page_tab
-from features.pass_tab import render_pass_tab
+from features.explain import render_explain_tab
 from features.teacher import render_teacher_dashboard
 
 # 🎨 학원이 나눠준 링크(?academy=코드)로 들어왔으면 그 학원 이름으로 화면을 보여준다.
@@ -141,7 +141,7 @@ if "pass_grade" not in st.session_state:
     st.session_state.pass_grade = ""
 if "teacher_mode" not in st.session_state:
     st.session_state.teacher_mode = False
-if "selected_mode" not in st.session_state:
+if st.session_state.get("selected_mode") not in MODE_OPTIONS:  # 없거나, 예전 탭 이름(💮 개념PASS)이 남은 경우
     st.session_state.selected_mode = MODE_OPTIONS[0]
 
 # ==========================================
@@ -152,8 +152,8 @@ if "selected_mode" not in st.session_state:
 # PASS 탭에 떨어진다. 한 번 반영한 뒤 쿼리 파라미터를 지워야 - 안 지우면 다른 탭을
 # 눌러도 다음 리런마다 계속 PASS 탭으로 되돌아가 버린다.
 # ==========================================
-if st.query_params.get("tab") == "pass":
-    st.session_state.selected_mode = "💮 개념PASS"
+if st.query_params.get("tab") in ("pass", "explain"):
+    st.session_state.selected_mode = "🗣️ 설명"
     st.query_params.clear()
 
 st.markdown(
@@ -174,27 +174,8 @@ if not supabase:
         "로그인·질문·PASS 기록이 저장되지 않습니다. (선생님에게 문의)"
     )
 
-# ==========================================
-# 🔓 로그아웃 (사이드바, 학생 화면은 그대로 평범한 접힌 사이드바)
-# "선생님 모드" 진입은 태블릿/모바일에서 사이드바를 열기 번거로워서
-# '👤 마이페이지' 화면 맨 아래의 render_teacher_entry_point()로 옮겼다.
-# (메인 화면에는 로그인 상태를 알리는 텍스트를 일절 띄우지 않는다)
-# ==========================================
-with st.sidebar:
-    if st.session_state.authenticated:
-        if st.button("🔓 로그아웃", use_container_width=True, key="sidebar_logout_btn"):
-            persist_current_student()
-            for key in [
-                "authenticated", "student_name", "kakao_id",
-                "clinic_messages", "review_messages", "clinic_last_upload_key", "review_last_upload_key",
-                "clinic_archive_entry_id", "review_archive_entry_id", "question_archive",
-                "slack_thread_ts", "pass_topic", "pass_messages", "pass_completed", "pass_failed",
-                "pass_records", "pass_concept_summary", "pass_completed_date", "pass_completed_time",
-                "pass_card_bytes", "pass_grade", "pass_fail_archive_entry_id", "upload_mode", "clinic_ask_mode",
-                "academy_id",
-            ]:
-                st.session_state.pop(key, None)
-            st.rerun()
+# 로그아웃은 사이드바(아이패드에서 펼쳐져 보여 지저분함) 대신 '마이' 탭 맨 아래로 옮겼다.
+# (core/data.py의 logout_student)
 
 if st.session_state.teacher_mode:
     render_teacher_dashboard()
@@ -283,7 +264,7 @@ if render_academy_join_gate():
 MODE_NAV_LABELS = {
     "❓ 질문": ":material/help: 질문",
     "🔍 첨삭": ":material/fact_check: 첨삭",
-    "💮 개념PASS": ":material/workspace_premium: PASS",
+    "🗣️ 설명": ":material/record_voice_over: 설명",
     "👤 마이": ":material/person: 마이",
 }
 # st.tabs는 파이썬에서 활성 탭을 지정할 방법이 없어 카카오 로그인 리다이렉트 후
@@ -302,7 +283,7 @@ if st.session_state.selected_mode == "❓ 질문":
     render_question_clinic_tab()
 elif st.session_state.selected_mode == "🔍 첨삭":
     render_mistake_review_tab()
-elif st.session_state.selected_mode == "💮 개념PASS":
-    render_pass_tab()
+elif st.session_state.selected_mode == "🗣️ 설명":
+    render_explain_tab()
 elif st.session_state.selected_mode == "👤 마이":
     render_my_page_tab()

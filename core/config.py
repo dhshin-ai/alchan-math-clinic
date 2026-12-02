@@ -64,7 +64,7 @@ TEACHER_LOGIN_LOCK_SECONDS = 300
 
 PASS_GRADE_LEVELS = ["중1", "중2", "중3", "고1(원종)", "고1(수주,덕산)", "고2", "고3"]
 PASS_GRADE_CUSTOM_OPTION = "✍️ 직접 입력"
-MODE_OPTIONS = ["❓ 질문", "🔍 첨삭", "💮 개념PASS", "👤 마이"]
+MODE_OPTIONS = ["❓ 질문", "🔍 첨삭", "🗣️ 설명", "👤 마이"]
 
 try:
     from supabase import create_client, Client  # noqa: F401 (Client는 타입 표기용)

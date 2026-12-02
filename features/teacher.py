@@ -2,7 +2,6 @@
 
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
-from datetime import datetime
 from utils.pdf_parser import extract_pdf_text
 from utils.pdf_parser import is_pdf_image_available
 from utils.pdf_parser import is_pdf_parser_available
@@ -12,23 +11,23 @@ from utils.pdf_parser import parse_scanned_solutions
 from utils.solution_db import list_registered_problems
 from utils.solution_db import save_problem_solution
 import anthropic
-import base64
 import hmac
 import json
 import re
 import streamlit as st
 import time
-from core.config import KAKAO_REDIRECT_URI, KST, MODEL_NAME, PASS_GRADE_CUSTOM_OPTION, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
+from core.config import MODEL_NAME, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import academies_enabled, get_academy, teacher_academy_id
 from core.branding import clear_branding_cache, get_branding, update_academy_branding
 from features.needed_solutions import render_needed_solutions_section
 from features.own_solution import render_own_solution_maker
+from features.explain_teacher import render_explain_class_status, render_explain_mission_maker
 from core.teachers import (
     authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
 )
 from core.health import render_db_health_banner
-from core.data import _embedded_user, _iso_to_kst_label, fetch_pass_records_for_date, fetch_student_questions, generate_qr_png_bytes, upsert_daily_mission
+from core.data import _iso_to_kst_label, fetch_student_questions
 from core.ui import get_response_text, show_friendly_error
 from features.archive import _format_student_question_labels, _is_general_question
 
@@ -487,7 +486,7 @@ def render_teacher_dashboard():
     with top_c1:
         st.subheader("👨‍🏫 선생님 대시보드")
         who = "총괄 관리자" if owner else f"{st.session_state.get('teacher_name') or ''} 선생님"
-        st.caption(f"{who}로 들어왔어요. 학생별 질문 클리닉 대화 내역(사진 포함)과 PASS 기록을 한눈에 확인하세요.")
+        st.caption(f"{who}로 들어왔어요. 학생 질문·첨삭 기록과 설명 미션 현황을 한눈에 확인하세요.")
     with top_c2:
         if st.button("종료", icon=":material/logout:", use_container_width=True, key="teacher_dashboard_exit"):
             logout_teacher()
@@ -499,160 +498,13 @@ def render_teacher_dashboard():
 
     st.markdown("---")
 
-    st.markdown("#### 🚀 오늘의 개념 PASS 출제")
-    st.caption("학년을 고르고 미션 내용을 입력한 뒤 출제하면, 학생들이 찍고 들어올 QR코드가 바로 아래에 뜹니다.")
-
-    mission_grade_select = st.selectbox(
-        "① 대상 학년",
-        get_branding()["pass_grades"] + [PASS_GRADE_CUSTOM_OPTION],
-        key="mission_grade_select",
-    )
-    mission_grade_custom = ""
-    if mission_grade_select == PASS_GRADE_CUSTOM_OPTION:
-        mission_grade_custom = st.text_input(
-            "학년 직접 입력", placeholder="예: 고1(신규반)", key="mission_grade_custom"
-        )
-
-    # mission_text_input 위젯이 생성된 '이후'(아래 사진 추출/출제 처리 코드)에는 그 키의
-    # session_state를 직접 바꿀 수 없다(Streamlit 제약) - 대신 _mission_text_pending에
-    # 적어두고 st.rerun()하면, 다음 실행에서 위젯이 생성되기 '전'인 바로 이 지점에서
-    # 안전하게 반영된다.
-    if "_mission_text_pending" in st.session_state:
-        st.session_state["mission_text_input"] = st.session_state.pop("_mission_text_pending")
-
-    mission_text = st.text_area(
-        "② 미션 내용",
-        key="mission_text_input",
-        height=100,
-        placeholder="예: 근의 공식 증명하기",
-    )
-
-    with st.expander("📸 ③ 칠판 판서 사진으로 채우기 (선택)"):
-        st.caption("칠판 사진을 올리고 'AI 추출'을 누르면 위 ② 미션 내용 칸이 자동으로 채워져요. 저장 전에 한 번 확인해 주세요!")
-        board_photo = st.file_uploader(
-            "오늘 칠판 판서 사진 업로드", type=["jpg", "jpeg", "png"], key="mission_board_photo"
-        )
-        if st.button("🔍 AI로 미션 내용 추출하기", key="mission_extract_btn", disabled=not board_photo):
-            if not api_key:
-                st.error("API 키가 설정되지 않았습니다.")
-            else:
-                client = anthropic.Anthropic(api_key=api_key)
-                photo_bytes = board_photo.getvalue()
-                with st.spinner("칠판 판서를 분석하는 중..."):
-                    try:
-                        response = client.messages.create(
-                            model=MODEL_NAME,
-                            max_tokens=400,
-                            messages=[{
-                                "role": "user",
-                                "content": [
-                                    {
-                                        "type": "image",
-                                        "source": {
-                                            "type": "base64",
-                                            "media_type": board_photo.type,
-                                            "data": base64.b64encode(photo_bytes).decode("utf-8"),
-                                        },
-                                    },
-                                    {
-                                        "type": "text",
-                                        "text": (
-                                            "이 칠판 판서 사진 속 핵심 수학 개념·공식·증명 포인트를 학생들의 "
-                                            "'오늘의 개념 PASS' 구술시험 범위로 쓸 수 있게 1~2문장으로 간결하게 "
-                                            "요약해라. 다른 설명 없이 요약 내용만 출력해라."
-                                        ),
-                                    },
-                                ],
-                            }],
-                        )
-                        extracted = get_response_text(response)
-                        st.session_state["_mission_text_pending"] = extracted
-                        st.success("✅ 칠판 판서에서 핵심 개념을 추출했어요! 위 ② 미션 내용을 확인하고 출제해 주세요.")
-                        st.rerun()
-                    except Exception as e:
-                        show_friendly_error(e, "😥 칠판 판서 분석 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요.")
-
-    if st.button("④ 출제 및 QR코드 생성", icon=":material/qr_code_2:", key="mission_submit_btn", use_container_width=True, type="primary"):
-        mission_grade = (
-            mission_grade_custom.strip()
-            if mission_grade_select == PASS_GRADE_CUSTOM_OPTION
-            else mission_grade_select
-        )
-        if mission_grade_select == PASS_GRADE_CUSTOM_OPTION and not mission_grade_custom.strip():
-            st.warning("직접 입력을 선택했다면 학년명을 입력해 주세요.")
-        elif not mission_text.strip():
-            st.warning("미션 내용을 입력해 주세요.")
-        else:
-            mission_ok, mission_err = upsert_daily_mission(mission_grade, mission_text)
-            if mission_ok:
-                st.session_state["quick_mission_just_set"] = {
-                    "grade": mission_grade,
-                    "mission": mission_text.strip(),
-                }
-                st.session_state["_mission_text_pending"] = ""
-                st.success(f"✅ {mission_grade} 미션을 출제했어요! 학생들에게 아래 QR코드를 보여주세요.")
-                st.rerun()
-            else:
-                st.error(f"😥 미션 저장 중 문제가 생겼어요.\n\n상세 에러: {mission_err}")
-
-    just_set = st.session_state.get("quick_mission_just_set")
-    if just_set:
-        st.info(f"📌 현재 출제: **{just_set['grade']} - {just_set['mission']}**")
-        app_url = st.secrets.get("APP_URL", "") or KAKAO_REDIRECT_URI
-        # ?tab=pass를 붙여야 학생이 QR을 찍었을 때 기본 화면이 아니라 바로
-        # '💮 개념 PASS' 탭으로 떨어진다 (app.py 상단의 query_params 감지 로직 참고).
-        qr_url = app_url + ("&tab=pass" if "?" in app_url else "?tab=pass")
-        # 🏫 학원 코드도 실어서, 처음 로그인하는 학생이 코드 입력 없이 바로 우리 학원에 소속되게 한다.
-        qr_academy = get_academy(teacher_academy_id()) if teacher_academy_id() else None
-        if qr_academy:
-            qr_url += f"&academy={qr_academy['join_code']}"
-        qr_bytes = generate_qr_png_bytes(qr_url)
-        if qr_bytes:
-            qr_c1, qr_c2, qr_c3 = st.columns([1, 2, 1])
-            with qr_c2:
-                st.image(qr_bytes, use_container_width=True)
-            st.caption(f"📱 학생들이 이 QR을 카메라로 찍으면 바로 '개념 PASS' 화면으로 들어가요 → {qr_url}")
-        else:
-            st.warning(
-                "QR코드 생성 라이브러리(qrcode)가 아직 이 환경에 설치되지 않았어요. "
-                f"학생들에게 이 주소를 직접 알려주세요 → {qr_url}"
-            )
+    render_explain_mission_maker()
 
     st.markdown("---")
 
-    st.markdown("#### 📊 개념 PASS 실시간 현황")
-    report_c1, report_c2 = st.columns([1, 1])
-    with report_c1:
-        report_date = st.date_input(
-            "날짜", value=datetime.now(KST).date(), key="pass_report_date"
-        )
-    with report_c2:
-        report_grade = st.selectbox(
-            "학년", ["전체"] + get_branding()["pass_grades"], key="pass_report_grade"
-        )
+    render_explain_class_status()
 
-    report_ok, report_rows, report_err = fetch_pass_records_for_date(
-        report_date.isoformat(), report_grade
-    )
-    if not report_ok:
-        show_friendly_error(report_err, "😥 PASS 현황을 불러오는 중 문제가 생겼어요.")
-    elif not report_rows:
-        st.info("조건에 맞는 PASS 기록이 없습니다.")
-    else:
-        st.caption(f"총 {len(report_rows)}건")
-        st.dataframe(
-            [
-                {
-                    "닉네임": _embedded_user(r).get("nickname") or "익명 학생",
-                    "학년": _embedded_user(r).get("pass_grade") or "-",
-                    "통과 시각": _iso_to_kst_label(r.get("created_at"), fmt="%H:%M"),
-                    "통과 미션": r.get("topic", "-"),
-                }
-                for r in report_rows
-            ],
-            use_container_width=True,
-            hide_index=True,
-        )
+    st.markdown("---")
 
     render_branding_settings_section()
 
