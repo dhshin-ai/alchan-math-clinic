@@ -50,6 +50,7 @@ if getattr(sys, "_alchan_code_version", None) not in (None, _code_version):
 sys._alchan_code_version = _code_version
 
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supabase
+from core.remember import STUDENT_SLOT, TEACHER_SLOT, forget_student, forget_teacher, remember_student, restore_teacher, student_from_token, sync_browser_store
 from core.academy import render_academy_join_gate
 from core.branding import get_branding, remember_academy_from_url, PRODUCT_NAME
 from core.data import exchange_kakao_code, load_student_data
@@ -177,6 +178,69 @@ if not supabase:
 # 로그아웃은 사이드바(아이패드에서 펼쳐져 보여 지저분함) 대신 '마이' 탭 맨 아래로 옮겼다.
 # (core/data.py의 logout_student)
 
+def apply_student_login(kakao_id, nickname):
+    """카카오 로그인(또는 로그인 유지 토큰)으로 확인된 학생의 세션을 채운다."""
+    st.session_state.kakao_id = kakao_id
+    st.session_state.student_name = nickname
+    saved = load_student_data(kakao_id)
+    if saved:
+        # 질문 클리닉/오답 첨삭 화면은 매번 백지로 시작한다 (콴다처럼) -
+        # clinic_messages/review_messages는 일부러 복원하지 않는다. 지난 질문은
+        # question_archive(= Supabase chat_history 테이블)에 그대로 남아 있어서
+        # '👤 마이페이지 > 📝 오답노트'에서 언제든 다시 볼 수 있다.
+        st.session_state.question_archive = saved.get("question_archive", [])
+        st.session_state.pass_topic = saved.get("pass_topic")
+        st.session_state.pass_messages = saved.get("pass_messages", [])
+        st.session_state.pass_completed = saved.get("pass_completed", False)
+        st.session_state.pass_failed = False
+        st.session_state.pass_records = saved.get("pass_records", [])
+        st.session_state.pass_concept_summary = saved.get("pass_concept_summary", "")
+        st.session_state.pass_completed_date = saved.get("pass_completed_date", "")
+        st.session_state.pass_completed_time = ""
+        st.session_state.pass_grade = saved.get("pass_grade", "")
+        st.session_state.academy_id = saved.get("academy_id")
+    else:
+        # 첫 로그인 (이전 세션의 흔적이 섞이지 않게 초기화)
+        st.session_state.clinic_messages = []
+        st.session_state.review_messages = []
+        st.session_state.question_archive = []
+        st.session_state.pass_topic = None
+        st.session_state.pass_messages = []
+        st.session_state.pass_completed = False
+        st.session_state.pass_failed = False
+        st.session_state.pass_records = []
+        st.session_state.pass_concept_summary = ""
+        st.session_state.pass_completed_date = ""
+        st.session_state.pass_completed_time = ""
+        st.session_state.pass_grade = ""
+    st.session_state.pop("pass_card_bytes", None)
+    st.session_state.authenticated = True
+
+
+# ==========================================
+# 🔐 로그인 유지 - 브라우저에 저장해 둔 서명 토큰으로 로그인 되살리기 (core/remember.py)
+# 새로고침·화면 꺼짐·앱 재배포 때마다 다시 로그인하지 않게 한다. 처음 한순간은 저장소 값이
+# 아직 안 와서 None이고, 값이 오면 Streamlit이 다시 그리면서 여기서 복원된다.
+# ==========================================
+_stored_logins = sync_browser_store()
+if _stored_logins is not None and not st.session_state.get("_remember_checked"):
+    st.session_state["_remember_checked"] = True
+    _restored = False
+    if not st.session_state.teacher_mode and _stored_logins.get(TEACHER_SLOT):
+        if restore_teacher(_stored_logins[TEACHER_SLOT]):
+            _restored = True
+        else:
+            forget_teacher()
+    if not st.session_state.authenticated and _stored_logins.get(STUDENT_SLOT):
+        _who = student_from_token(_stored_logins[STUDENT_SLOT])
+        if _who:
+            apply_student_login(*_who)
+            _restored = True
+        else:
+            forget_student()
+    if _restored:
+        st.rerun()
+
 if st.session_state.teacher_mode:
     render_teacher_dashboard()
     st.stop()
@@ -204,47 +268,14 @@ if not st.session_state.authenticated and "code" in st.query_params:
     else:
         try:
             kakao_id, nickname = exchange_kakao_code(auth_code)
-            st.session_state.kakao_id = kakao_id
-            st.session_state.student_name = nickname
 
             # 콴다처럼 과목/학년을 묻지 않고 카카오 인증만 끝나면 바로 들어간다 -
             # '처음 로그인인지'는 더 이상 student_grade 유무로 가리지 않는다(그 컬럼은
             # 실제 users 테이블에 없어 늘 비어 있다). users에 행이 있으면(saved) 그냥
             # 돌아온 학생으로 보고 과거 기록을 복원하고, 없으면 첫 로그인으로 보고
             # 빈 상태로 시작한다.
-            saved = load_student_data(kakao_id)
-            if saved:
-                # 질문 클리닉/오답 첨삭 화면은 매번 백지로 시작한다 (콴다처럼) -
-                # clinic_messages/review_messages는 일부러 복원하지 않는다. 지난 질문은
-                # question_archive(= Supabase chat_history 테이블)에 그대로 남아 있어서
-                # '👤 마이페이지 > 📝 오답노트'에서 언제든 다시 볼 수 있다.
-                st.session_state.question_archive = saved.get("question_archive", [])
-                st.session_state.pass_topic = saved.get("pass_topic")
-                st.session_state.pass_messages = saved.get("pass_messages", [])
-                st.session_state.pass_completed = saved.get("pass_completed", False)
-                st.session_state.pass_failed = False
-                st.session_state.pass_records = saved.get("pass_records", [])
-                st.session_state.pass_concept_summary = saved.get("pass_concept_summary", "")
-                st.session_state.pass_completed_date = saved.get("pass_completed_date", "")
-                st.session_state.pass_completed_time = ""
-                st.session_state.pass_grade = saved.get("pass_grade", "")
-                st.session_state.academy_id = saved.get("academy_id")
-            else:
-                # 첫 로그인 (이전 세션의 흔적이 섞이지 않게 초기화)
-                st.session_state.clinic_messages = []
-                st.session_state.review_messages = []
-                st.session_state.question_archive = []
-                st.session_state.pass_topic = None
-                st.session_state.pass_messages = []
-                st.session_state.pass_completed = False
-                st.session_state.pass_failed = False
-                st.session_state.pass_records = []
-                st.session_state.pass_concept_summary = ""
-                st.session_state.pass_completed_date = ""
-                st.session_state.pass_completed_time = ""
-                st.session_state.pass_grade = ""
-            st.session_state.pop("pass_card_bytes", None)
-            st.session_state.authenticated = True
+            apply_student_login(kakao_id, nickname)
+            remember_student(kakao_id, nickname)
         except Exception as e:
             st.session_state.kakao_login_error = "😥 카카오 로그인에 실패했어요. 잠시 후 다시 시도해 주세요."
             st.session_state.kakao_login_error_detail = str(e)

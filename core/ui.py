@@ -737,6 +737,9 @@ def inject_custom_css():
     [class*="st-key-exstack_"] button p { color: var(--c-teal-dark) !important; font-weight: 700 !important; }
     [class*="st-key-expool_"] button { border-style: dashed !important; }
 
+    /* 로그인 유지용 보이지 않는 저장소 칸이 자리를 차지하지 않게 */
+    [class*="st-key-proov_session_store"] { position: absolute !important; width: 0 !important; height: 0 !important; overflow: hidden !important; margin: 0 !important; }
+
     /* 화면 제목 (render_page_header) - 아이콘 동그라미 + 제목 + 한 줄 설명 */
     .page-head { display: flex; align-items: center; gap: 0.85rem; margin: 0.2rem 0 1rem; }
     .page-head-icon, .info-card-icon {

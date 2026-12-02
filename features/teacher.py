@@ -28,6 +28,7 @@ from core.teachers import (
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
 )
 from core.health import render_db_health_banner
+from core.remember import remember_teacher
 from core.data import _iso_to_kst_label, fetch_student_questions
 from core.ui import get_response_text, show_friendly_error
 from features.archive import _format_student_question_labels, _is_general_question
@@ -698,6 +699,7 @@ def render_teacher_entry_point():
             if ok:
                 st.session_state.teacher_login_fails = 0
                 st.session_state.teacher_mode = True
+                remember_teacher()  # 다음에 들어올 때 다시 로그인 안 하게
                 st.rerun()
             else:
                 fails = st.session_state.get("teacher_login_fails", 0) + 1

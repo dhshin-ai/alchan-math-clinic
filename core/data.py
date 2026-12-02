@@ -608,5 +608,7 @@ STUDENT_SESSION_KEYS = [
 def logout_student():
     """학생 로그아웃: 진행 상태를 저장한 뒤 세션에서 학생 정보를 지운다."""
     persist_current_student()
+    from core.remember import forget_student  # 로그인 유지 토큰도 지운다
+    forget_student()
     for key in STUDENT_SESSION_KEYS:
         st.session_state.pop(key, None)
