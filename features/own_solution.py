@@ -16,7 +16,9 @@ import streamlit as st
 
 from core.config import MODEL_NAME, api_key
 from core.ui import get_response_text, show_friendly_error
-from features.handwriting import _extract_latex_lines, preprocess_handwriting_photo, transcribe_handwriting
+from features.handwriting import (
+    _extract_latex_lines, _stitch_pen_rows_jpeg, preprocess_handwriting_photo, transcribe_handwriting,
+)
 from utils.math_ocr import recognize_handwriting_latex, recognize_strokes_latex
 from utils.pen_canvas import pen_canvas
 from utils.solution_db import get_problem_solution, save_problem_solution
@@ -34,7 +36,9 @@ def _load_teacher_notes():
 
 OWN_SOLUTION_SYSTEM_PROMPT = (
     "너는 수학 선생님의 손풀이를 '해설 DB'용으로 정리하는 조교다.\n"
-    "입력: 문제 사진 + 선생님이 직접 푼 풀이(줄별 LaTeX, 손글씨를 읽은 것이라 사소한 오독이 있을 수 있음).\n"
+    "입력: 문제 사진 + 선생님 풀이 사진 + 그 풀이를 글자로 읽은 줄별 LaTeX(손글씨라 오독이 있을 수 있음).\n"
+    "선생님 풀이에는 벤 다이어그램·그래프·표 같은 그림이 있을 수 있다. 글자로 읽은 줄에는 그림이 빠져 있으니, "
+    "풀이 사진을 직접 보고 그림으로 푼 과정(예: 벤 다이어그램의 각 영역에 원소를 채운 순서)도 단계에 넣어라.\n"
     "문제 사진에 문제가 여러 개 있으면, 선생님이 알려준 문제 번호이거나 선생님 풀이와 맞는 문제 '하나만' 다룬다.\n\n"
     "★ 절대 규칙\n"
     "1. 선생님 풀이의 흐름과 방법을 그대로 따른다. 다른 풀이법으로 바꾸거나 단계를 새로 지어내지 마라.\n"
@@ -77,7 +81,8 @@ SAVE_SOLUTION_TOOL = {
 }
 
 
-def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_name="", problem_code=""):
+def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_name="", problem_code="",
+                           solution_bytes=None, solution_mime=None):
     notes = _load_teacher_notes()
     system = OWN_SOLUTION_SYSTEM_PROMPT + (f"\n\n[선생님 풀이 노하우·말투 참고]\n{notes}" if notes else "")
     content = []
@@ -86,7 +91,13 @@ def structure_own_solution(problem_bytes, problem_mime, solution_lines, chapter_
             "type": "base64", "media_type": problem_mime or "image/jpeg",
             "data": base64.b64encode(problem_bytes).decode("utf-8"),
         }})
-    lines_text = "\n".join(f"{i}. {line}" for i, line in enumerate(solution_lines, start=1))
+    if solution_bytes:  # 그림 풀이(벤 다이어그램 등)를 AI가 직접 보도록 풀이 사진도 함께 보낸다
+        content.append({"type": "text", "text": "[선생님 풀이 사진]"})
+        content.append({"type": "image", "source": {
+            "type": "base64", "media_type": solution_mime or "image/jpeg",
+            "data": base64.b64encode(solution_bytes).decode("utf-8"),
+        }})
+    lines_text = "\n".join(f"{i}. {line}" for i, line in enumerate(solution_lines, start=1)) or "(글자로 읽힌 줄 없음 - 사진을 보고 정리)"
     content.append({"type": "text", "text": (
         f"[문제 번호] {problem_code or '(미입력)'}\n[단원] {chapter_name or '(미입력)'}\n"
         f"[선생님 풀이 (줄별)]\n{lines_text}\n\n"
@@ -187,6 +198,7 @@ def render_own_solution_maker():
             key=f"{STATE}_method",
         )
         solution_lines = None
+        solution_img = None
         if method.startswith("📷"):
             sol_file = st.file_uploader(
                 "내 손글씨 풀이 사진 (단계별 풀이 노트 그대로 찍어도 돼요)",
@@ -194,6 +206,7 @@ def render_own_solution_maker():
             )
             if sol_file and st.button("✨ 해설 초안 만들기", type="primary", key=f"{STATE}_go_photo"):
                 with st.spinner("내 풀이를 읽는 중..."):
+                    solution_img = (preprocess_handwriting_photo(sol_file.getvalue()), "image/jpeg")
                     solution_lines = _read_photo_lines(sol_file.getvalue())
         else:
             st.caption("한 칸에 한 줄씩 풀어 주세요.")
@@ -201,12 +214,13 @@ def render_own_solution_maker():
             if result and result.get("rows") and result.get("submittedAt") != st.session_state.get(f"{STATE}_pen_done"):
                 st.session_state[f"{STATE}_pen_done"] = result["submittedAt"]
                 with st.spinner("내 풀이를 읽는 중..."):
+                    solution_img = (_stitch_pen_rows_jpeg(result["rows"]), "image/jpeg")
                     solution_lines = _read_pen_lines(result["rows"])
 
         if solution_lines is not None:
             if not (book.strip() and code.strip()):
                 st.warning("교재명과 문제 번호를 먼저 적어 주세요.")
-            elif not solution_lines:
+            elif not solution_lines and not (solution_img and solution_img[0]):
                 st.error("풀이를 읽지 못했어요. 더 선명한 사진으로 다시 해 주세요.")
             elif not api_key:
                 st.error("AI 연결 설정(ANTHROPIC_API_KEY)이 없어요.")
@@ -217,6 +231,8 @@ def render_own_solution_maker():
                             problem_file.getvalue() if problem_file else None,
                             problem_file.type if problem_file else None,
                             solution_lines, chapter, code,
+                            solution_bytes=solution_img[0] if solution_img else None,
+                            solution_mime=solution_img[1] if solution_img else None,
                         )
                     data["solution_lines"] = solution_lines
                     st.session_state[f"{STATE}_draft"] = data
