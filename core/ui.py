@@ -790,6 +790,24 @@ def render_info_card(icon, label, value="", text="", tone="", highlight=False):
         unsafe_allow_html=True,
     )
 
+
+NO_BOOK_LABEL = "교재 없음 (그냥 사진만)"
+
+
+def render_optional_book_picker(key_prefix, book_titles, with_code=True):
+    """교재·문제 번호는 '알면 적는' 선택 칸. 접혀 있고, 기본값은 교재 없음.
+
+    교재를 고르면 선생님 자체 해설 DB와 대조해서 더 정확하게 첨삭한다.
+    돌려주는 값: (book_title 또는 "", problem_code 또는 "")
+    """
+    with st.expander("교재·문제 번호 적기 (선택 · 알면 더 정확해요)"):
+        options = [NO_BOOK_LABEL] + [t for t in book_titles if t]
+        book = st.selectbox("교재", options, key=f"{key_prefix}_book_title")
+        code = ""
+        if with_code:
+            code = st.text_input("문제 번호", value="", placeholder="예: 0353", key=f"{key_prefix}_problem_code")
+    return ("" if book == NO_BOOK_LABEL else book), code.strip()
+
 def get_response_text(response):
     text_parts = []
     for block in response.content:

@@ -17,7 +17,7 @@ import streamlit as st
 from core.branding import get_branding
 from core.config import GLOBAL_MATH_TUTORING_CONSTITUTION, MODEL_NAME, api_key
 from core.notify import send_telegram_photo
-from core.ui import get_response_text, show_friendly_error
+from core.ui import get_response_text, render_optional_book_picker, show_friendly_error
 
 def preprocess_handwriting_photo(image_bytes, max_width=1600):
     """스마트폰으로 찍은 손글씨 풀이 사진을 AI가 더 또렷하게 읽을 수 있게 전처리한다.
@@ -772,12 +772,8 @@ def render_pen_input_section(state_prefix, mode, messages_key, registered_book_t
     draft_key = f"{state_prefix}_ocr_draft"
     last_submit_key = f"{state_prefix}_pen_last_submit"
 
-    pick_c1, pick_c2 = st.columns(2)
-    with pick_c1:
-        book_title = st.selectbox("📖 교재", registered_book_titles, key=f"{state_prefix}_pen_book_title")
-    with pick_c2:
-        problem_code = st.text_input("🔢 문제 번호", value="", key=f"{state_prefix}_pen_problem_code")
     problem_file = st.file_uploader("1️⃣ 풀 문제를 찍어 올려 주세요", type=["jpg", "jpeg", "png"], key=f"{state_prefix}_pen_prob")
+    book_title, problem_code = render_optional_book_picker(f"{state_prefix}_pen", registered_book_titles)
 
     if st.session_state.get(draft_key):
         st.caption("✏️ 펜 풀이를 읽었어요. 아래에서 확인해 주세요.")
