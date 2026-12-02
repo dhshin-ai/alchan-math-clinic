@@ -76,7 +76,7 @@ def _render_draft_editor(draft):
         num_rows="dynamic", use_container_width=True, key=f"{STATE}_rubric_{k}",
     )
     total = sum(int(r.get("만점") or 0) for r in rubric_rows if str(r.get("기준") or "").strip())
-    pass_score = st.number_input("통과 점수 (하원 허가증)", min_value=1, max_value=max(1, total),
+    pass_score = st.number_input("통과 점수 (이 점수 이상이면 미션 완료)", min_value=1, max_value=max(1, total),
                                  value=min(pack["pass_score"], max(1, total)), key=f"{STATE}_pass_{k}")
     model = st.text_area(f"{get_branding()['tutor_name']}의 모범 설명", value=pack["model_explanation"], height=130,
                          key=f"{STATE}_model_{k}")
