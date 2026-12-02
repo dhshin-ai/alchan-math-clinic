@@ -193,6 +193,8 @@ def is_owner():
 
 
 def logout_teacher():
+    from core.remember import forget_teacher  # 로그인 유지 토큰도 지운다
+    forget_teacher()
     for key in ("teacher_mode", "teacher_role", "teacher_id", "teacher_name",
                 "teacher_academy_id", "owner_view_academy_id", "teacher_pw_input", "teacher_login_id_input"):
         st.session_state.pop(key, None)

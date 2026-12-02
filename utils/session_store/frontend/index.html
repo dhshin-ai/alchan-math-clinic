@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head><meta charset="utf-8"><style>html,body{margin:0;padding:0;height:0;overflow:hidden}</style></head>
+<body>
+<script>
+// 로그인 유지용 저장소: 브라우저 localStorage에 서명된 토큰을 넣고 꺼낸다.
+// Python이 ops([{slot, value}])를 넘기면 저장/삭제하고, 지금 저장된 값 전체를 돌려준다.
+// 토큰 자체는 서버에서 서명(HMAC)해서 만든 것이라 여기서 위조할 수 없다.
+const PREFIX = "proov_login_";
+const send = (type, data) => window.parent.postMessage(Object.assign({ isStreamlitMessage: true, type }, data), "*");
+let lastNonce = null;
+const readAll = () => {
+  const out = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(PREFIX)) out[k.slice(PREFIX.length)] = localStorage.getItem(k);
+    }
+  } catch (e) { out.__error = String(e); }
+  return out;
+};
+window.addEventListener("message", (ev) => {
+  if (ev.data?.type !== "streamlit:render") return;
+  const a = ev.data.args || {};
+  if (a.nonce === lastNonce) return;   // 같은 요청은 한 번만 처리
+  lastNonce = a.nonce;
+  try {
+    (a.ops || []).forEach((op) => {
+      if (!op || !op.slot) return;
+      if (op.value) localStorage.setItem(PREFIX + op.slot, op.value);
+      else localStorage.removeItem(PREFIX + op.slot);
+    });
+  } catch (e) { /* 저장 불가(사파리 개인정보 보호 모드 등) - 그냥 매번 로그인 */ }
+  send("streamlit:setComponentValue", { value: { stored: readAll(), nonce: a.nonce }, dataType: "json" });
+});
+send("streamlit:componentReady", { apiVersion: 1 });
+send("streamlit:setFrameHeight", { height: 0 });
+</script>
+</body>
+</html>
