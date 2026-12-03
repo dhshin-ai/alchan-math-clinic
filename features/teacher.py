@@ -545,9 +545,34 @@ def render_teacher_dashboard():
         if owner:
             render_academy_admin_section()
             st.markdown("---")
+            _render_demo_section()
             _render_db_write_test()
         else:
             render_change_password_section()
+
+
+def _render_demo_section():
+    """총괄 관리자 전용: 다른 학원 시연용 체험학원 만들기/오늘 기준으로 새로 채우기."""
+    from core.demo import DEMO_CODE, DEMO_LOGIN, DEMO_NAME, demo_academy_id, seed_demo
+
+    with st.expander("체험학원 (다른 학원 시연용)", icon=":material/storefront:"):
+        exists = bool(demo_academy_id())
+        st.caption(
+            f"**{DEMO_NAME}**에 중3 학생 5명, 최근 7일 설명 미션 4개, 오답노트·질문 기록, 학부모 링크를 채워요. "
+            f"원장님께 선생님 아이디 **{DEMO_LOGIN}**와 아래 비밀번호를 알려 드리면 바로 둘러볼 수 있어요."
+        )
+        if exists:
+            st.caption("다시 채우면 체험학원 기록만 지우고 오늘 날짜 기준으로 새로 만들어요. 알찬학원 기록은 그대로예요.")
+        with st.form("demo_seed_form"):
+            pw = st.text_input("체험용 선생님 비밀번호 (6자 이상)", type="password")
+            label = "오늘 기준으로 다시 채우기" if exists else "체험학원 만들기"
+            if st.form_submit_button(label, icon=":material/auto_awesome:", type="primary"):
+                with st.spinner("체험 기록을 채우는 중..."):
+                    ok, msg = seed_demo(pw)
+                (st.success if ok else st.error)(msg)
+                if ok:
+                    list_academies_clear()
+                    st.caption(f"학생용 학원 코드: {DEMO_CODE}")
 
 
 def _render_db_write_test():
