@@ -11,6 +11,8 @@ from core.explain_db import list_my_attempts
 from features.explain import render_class_picker
 from features.teacher import render_teacher_entry_point
 from features.wrong_notes import render_my_wrong_notes
+from core.understanding import build_unit_map, fetch_student_activity
+from features.understanding_view import render_unit_map
 
 def render_my_page_tab():
     render_page_header("person", "마이페이지", "내 오답노트와 설명 미션 기록을 모아 볼 수 있어요.", tone="alt")
@@ -38,6 +40,11 @@ def render_my_page_tab():
                 st.session_state["_show_grade_picker_in_mypage"] = False
                 st.success(f"{st.session_state.pass_grade}로 바꿨어요!")
                 st.rerun()
+
+        st.markdown("##### 내 이해도 지도")
+        st.caption("점수가 아니라 내가 한 설명과 틀린 줄을 근거로 단원마다 표시해요.")
+        render_unit_map(build_unit_map(fetch_student_activity(st.session_state.get("kakao_id"))), "student")
+        st.markdown("---")
 
         render_my_wrong_notes()
         st.markdown("---")

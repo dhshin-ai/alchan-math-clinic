@@ -24,6 +24,7 @@ from features.needed_solutions import render_needed_solutions_section
 from features.own_solution import render_own_solution_maker
 from features.explain_teacher import render_explain_class_status, render_explain_mission_maker
 from features.unit_rules_admin import render_unit_rules_section
+from features.understanding_view import render_student_insight_section
 from core.teachers import (
     authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
@@ -466,7 +467,7 @@ def render_teacher_dashboard():
     # ---------- 메뉴: 한 번에 한 화면만 (첨삭 화면과 같은 카드 버튼) ----------
     menu_cards = [
         ("mission", "설명 미션", "오늘 미션 내기 · 반 현황", "record_voice_over"),
-        ("records", "학생 기록", "질문·첨삭 기록 보기", "forum"),
+        ("records", "학생 기록", "이해도 지도 · 학부모 링크", "insights"),
         ("solutions", "해설·풀이 원칙", "단원별 원칙 · 자체 해설", "menu_book"),
         ("settings", "설정", "학원 화면 · 계정 관리", "settings"),
     ]
@@ -490,7 +491,11 @@ def render_teacher_dashboard():
             render_explain_class_status()
 
     elif menu == "records":
-        render_student_questions_dashboard_section()
+        tab_insight, tab_log = st.tabs([":material/insights: 학생별 이해도·학부모", ":material/forum: 질문·첨삭 기록"])
+        with tab_insight:
+            render_student_insight_section()
+        with tab_log:
+            render_student_questions_dashboard_section()
 
     elif menu == "solutions":
         if owner:

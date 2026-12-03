@@ -91,6 +91,15 @@ st.markdown(
 )
 inject_custom_css()
 
+# ==========================================
+# 👪 학부모 확인 화면 - ?parent=<토큰> 링크로 들어오면 로그인 없이 이 화면만 보여 주고 끝낸다.
+# (학생 화면·하단 탭·카카오 로그인·로그인 유지 저장소 모두 건너뜀)
+# ==========================================
+if st.query_params.get("parent"):
+    from features.understanding_view import render_parent_page
+    render_parent_page(st.query_params.get("parent"))
+    st.stop()
+
 
 if "authenticated" not in st.session_state:
     st.session_state.authenticated = False

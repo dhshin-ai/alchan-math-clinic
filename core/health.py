@@ -25,6 +25,8 @@ REQUIRED = {
     "explain_attempts": ["mission_id", "kakao_id", "level", "score", "passed", "detail"],
     "unit_rules": ["academy_id", "grade", "unit", "rules"],
     "wrong_notes": ["kakao_id", "lines", "reflection", "retry_due", "status"],
+    "parent_links": ["kakao_id", "revoked_at"],
+    "student_comments": ["kakao_id", "text"],
 }
 REQUIRED_BUCKETS = ["student_uploads", "ocr-corrections"]
 
