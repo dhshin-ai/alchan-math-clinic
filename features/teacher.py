@@ -14,10 +14,12 @@ import anthropic
 import hmac
 import json
 import re
+from datetime import datetime, timedelta, timezone
+
 import streamlit as st
 from core.storage import show_student_photo
 import time
-from core.config import MODEL_NAME, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
+from core.config import KST, MODEL_NAME, TEACHER_DASHBOARD_PASSWORD, TEACHER_LOGIN_LOCK_SECONDS, TEACHER_LOGIN_MAX_FAILS, api_key, supabase
 from core.academy import academies_enabled, get_academy, teacher_academy_id
 from core.branding import clear_branding_cache, get_branding, update_academy_branding
 from features.needed_solutions import render_needed_solutions_section
@@ -43,23 +45,53 @@ def render_student_questions_dashboard_section():
     들어오는 순간 바로 한눈에 들어오게 한다(_is_general_question/_format_student_question_labels
     로 두 종류를 구분).
     """
-    sq_ok, sq_rows, sq_err = fetch_student_questions()
+    # 📅 날짜를 골라 그날 기록만 본다 (기본: 오늘). 한국 시간 하루 = UTC 범위로 바꿔서 조회.
+    today = datetime.now(KST).date()
+    if "sq_day" not in st.session_state:
+        st.session_state["sq_day"] = today
+    def _shift_day(days):
+        st.session_state["sq_day"] = min(today, st.session_state["sq_day"] + timedelta(days=days))
+
+    nav1, nav2, nav3 = st.columns([1, 2, 1])
+    nav1.button("전날", icon=":material/chevron_left:", use_container_width=True, key="sq_prev",
+                on_click=_shift_day, args=(-1,))
+    nav2.date_input("날짜", key="sq_day", max_value=today, label_visibility="collapsed")
+    nav3.button("다음날", icon=":material/chevron_right:", use_container_width=True, key="sq_next",
+                on_click=_shift_day, args=(1,), disabled=st.session_state["sq_day"] >= today)
+    day = st.session_state["sq_day"]
+    start = datetime(day.year, day.month, day.day, tzinfo=KST)
+    sq_ok, sq_rows, sq_err = fetch_student_questions(
+        start.astimezone(timezone.utc).isoformat(), (start + timedelta(days=1)).astimezone(timezone.utc).isoformat())
     if not sq_ok:
         show_friendly_error(sq_err, "😥 학생 질문/첨삭 기록을 불러오는 중 문제가 생겼어요.")
         return
     if not sq_rows:
-        st.info("아직 등록된 질문/첨삭 기록이 없습니다.")
+        st.info(f"{day.month}월 {day.day}일에는 질문·첨삭 기록이 없어요.")
+        return
+
+    f1, f2 = st.columns(2)
+    names = sorted({row.get("student_name") or "익명 학생" for row in sq_rows})
+    who = f1.selectbox("학생", ["전체 학생"] + names, key="sq_who")
+    kind = f2.selectbox("구분", ["전체", "첨삭", "질문"], key="sq_kind")
+    if who != "전체 학생":
+        sq_rows = [r for r in sq_rows if (r.get("student_name") or "익명 학생") == who]
+    if kind == "첨삭":
+        sq_rows = [r for r in sq_rows if not _is_general_question(r)]
+    elif kind == "질문":
+        sq_rows = [r for r in sq_rows if _is_general_question(r)]
+    if not sq_rows:
+        st.info("조건에 맞는 기록이 없어요.")
         return
 
     general_count = sum(1 for row in sq_rows if _is_general_question(row))
     review_count = len(sq_rows) - general_count
 
     metric_c1, metric_c2, metric_c3 = st.columns(3)
-    metric_c1.metric("📊 총 기록", f"{len(sq_rows)}건")
-    metric_c2.metric("🔍 오답 첨삭", f"{review_count}건")
-    metric_c3.metric("💬 일반 질문", f"{general_count}건")
+    metric_c1.metric("기록", f"{len(sq_rows)}건")
+    metric_c2.metric("첨삭", f"{review_count}건")
+    metric_c3.metric("질문", f"{general_count}건")
 
-    st.markdown("#### 학생 질문·첨삭 기록 (최신순)")
+    st.markdown(f"#### {day.month}월 {day.day}일 질문·첨삭 기록 (최신순)")
     table_rows = []
     for row in sq_rows:
         feature_label, problem_label = _format_student_question_labels(row)
