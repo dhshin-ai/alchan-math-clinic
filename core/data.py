@@ -440,7 +440,7 @@ def _embedded_user(row):
     return nested or {}
 
 
-def fetch_student_questions():
+def fetch_student_questions(start_iso=None, end_iso=None):
     """선생님 대시보드용: student_questions(손글씨 풀이 첨삭 전용 구조화 로그)를
     최신순으로 불러온다.
 
@@ -455,6 +455,10 @@ def fetch_student_questions():
         academy_id = teacher_academy_id()
         if academy_id:  # 🏫 우리 학원 학생 기록만
             query = query.eq("academy_id", academy_id)
+        if start_iso:  # 📅 날짜를 고른 경우 그날 기록만
+            query = query.gte("created_at", start_iso)
+        if end_iso:
+            query = query.lt("created_at", end_iso)
         res = query.order("created_at", desc=True).execute()
         return True, (res.data or []), ""
     except Exception as e:
