@@ -496,6 +496,8 @@ def render_teacher_dashboard():
                 key="owner_view_academy_id",
             )
 
+    _render_student_preview_bar()
+
     # ---------- 메뉴: 한 번에 한 화면만 (첨삭 화면과 같은 카드 버튼) ----------
     menu_cards = [
         ("mission", "설명 미션", "오늘 미션 내기 · 반 현황", "record_voice_over"),
@@ -549,6 +551,25 @@ def render_teacher_dashboard():
             _render_db_write_test()
         else:
             render_change_password_section()
+
+
+def _render_student_preview_bar():
+    """체험학원일 때만: 체험 학생으로 학생 화면을 직접 눌러 볼 수 있게 한다 (진짜 학생 계정은 불가)."""
+    from core.demo import STUDENTS, demo_academy_id
+
+    aid = teacher_academy_id()
+    if not aid or aid != demo_academy_id():
+        return
+    names = dict(STUDENTS)
+    with st.container(border=True):
+        c1, c2 = st.columns([2, 1], vertical_alignment="bottom")
+        kid = c1.selectbox("학생 화면 미리보기", list(names), format_func=lambda k: f"{names[k]} 학생으로 보기", index=len(names) - 1,
+                           key="preview_pick")
+        if c2.button("학생 화면 열기", icon=":material/smartphone:", type="primary",
+                     use_container_width=True, key="preview_open"):
+            st.session_state["preview_request"] = (kid, names[kid])
+            st.session_state.teacher_mode = False
+            st.rerun()
 
 
 def _render_demo_section():
