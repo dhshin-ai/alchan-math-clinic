@@ -53,7 +53,7 @@ from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supa
 from core.remember import STUDENT_SLOT, TEACHER_SLOT, forget_student, forget_teacher, remember_student, restore_teacher, student_from_token, sync_browser_store
 from core.academy import render_academy_join_gate
 from core.branding import get_branding, remember_academy_from_url, PRODUCT_NAME
-from core.data import exchange_kakao_code, load_student_data
+from core.data import STUDENT_SESSION_KEYS, exchange_kakao_code, load_student_data
 from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
 from features.my_page import render_my_page_tab
@@ -227,6 +227,17 @@ def apply_student_login(kakao_id, nickname):
     st.session_state.authenticated = True
 
 
+# 👀 체험학원 선생님이 '학생 화면 미리보기'를 누른 경우 (features/teacher.py).
+# 로그인 유지 토큰은 저장하지 않고, 이 탭 세션에서만 체험 학생으로 들어간다.
+if st.session_state.get("preview_request"):
+    _kid, _name = st.session_state.pop("preview_request")
+    apply_student_login(_kid, _name)
+    st.session_state.student_preview = _name
+    st.session_state.teacher_mode = False
+    st.session_state.selected_mode = "🗣️ 설명"
+    st.rerun()
+
+
 # ⚠️ 카카오 콜백은 아래 '로그인 유지' 저장소 컴포넌트보다 먼저 처리해야 한다.
 # 컴포넌트가 브라우저에서 값을 보내면 Streamlit이 진행 중인 실행을 끊고 다시 시작하는데,
 # 그 순간이 카카오 일회용 인가 코드를 토큰으로 바꾸는 중이면 코드는 이미 지워졌고 로그인은 사라진다.
@@ -303,6 +314,18 @@ if st.session_state.teacher_mode:
 # 🏫 로그인했는데 아직 학원이 정해지지 않은 학생은 학원 코드부터 받는다.
 if render_academy_join_gate():
     st.stop()
+
+# 👀 학생 화면 미리보기 중이면 맨 위에 표시 + 선생님 화면으로 돌아가기
+if st.session_state.get("student_preview"):
+    _pc1, _pc2 = st.columns([3, 1])
+    _pc1.info(f"학생 화면 미리보기 중 · {st.session_state.student_preview} 학생으로 보고 있어요", icon=":material/visibility:")
+    if _pc2.button("선생님 화면으로", icon=":material/undo:", use_container_width=True, key="preview_exit"):
+        for _k in STUDENT_SESSION_KEYS:
+            st.session_state.pop(_k, None)
+        st.session_state.pop("student_preview", None)
+        st.session_state.authenticated = False
+        st.session_state.teacher_mode = True
+        st.rerun()
 
 # 하단 탭바 글자: 값(MODE_OPTIONS)은 카카오 로그인 왕복에 쓰여서 그대로 두고, 보이는 글자만 아이콘으로.
 MODE_NAV_LABELS = {
