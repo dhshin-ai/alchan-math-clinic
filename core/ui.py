@@ -990,3 +990,6 @@ def render_login_required_gate(feature_label):
         )
     else:
         st.warning("카카오 로그인이 아직 설정되지 않았습니다. 선생님에게 문의해 주세요.")
+    # 🔎 로그인 유지 확인 표시 (로그인이 자꾸 풀릴 때 원인 찾기용)
+    _diag = st.session_state.get("_remember_diag")
+    st.caption(f"로그인 유지 확인: {_diag}" if _diag else "로그인 유지 확인: 브라우저 저장소를 읽는 중")
