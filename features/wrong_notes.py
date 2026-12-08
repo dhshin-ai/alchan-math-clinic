@@ -10,6 +10,7 @@
 import base64
 import json
 import re
+from core.review_focus import wrong_part_block
 from datetime import datetime, timedelta, timezone
 
 import anthropic
@@ -158,7 +159,7 @@ def build_note(seed):
         "save_wrong_note 도구로 오답노트를 제출해줘."
     )})
     client = anthropic.Anthropic(api_key=api_key)
-    system = NOTE_SYSTEM_PROMPT + f"\n\n선생님 호칭: {get_branding()['tutor_name']}" + method_notes_block()
+    system = NOTE_SYSTEM_PROMPT + f"\n\n선생님 호칭: {get_branding()['tutor_name']}" + method_notes_block() + wrong_part_block()
     messages = [{"role": "user", "content": content}]
     for _ in range(2):  # 새 모델은 tool_choice 강제를 거부해서, 안 쓰고 한 번 재시도한다
         res = client.messages.create(model=MODEL_NAME, max_tokens=2500, system=system,

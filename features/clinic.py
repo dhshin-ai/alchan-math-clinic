@@ -2,6 +2,7 @@
 
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
+from core.review_focus import render_wrong_part_picker, wrong_part_block
 from PIL import Image
 from PIL import ImageOps
 from utils.concept_taxonomy import get_concept_taxonomy
@@ -21,9 +22,9 @@ from core.notify import log_to_slack_and_gsheet, send_telegram_photo
 from core.ui import _render_clinic_message, get_response_text, render_assistant_content, render_info_card, render_login_required_gate, render_optional_book_picker, render_page_header, show_friendly_error
 from features.handwriting import _extract_latex_lines, analyze_and_coach_math_solution, classify_concept_type, detect_problem_code, format_concept_taxonomy_guideline, format_reference_solution, parse_coaching_response, parse_handwriting_diagnosis, render_pen_input_section, run_handwriting_ocr_stage, verify_image_against_reference, verify_transcribed_solution
 
-def load_system_prompt(student_grade):
+def load_system_prompt(student_grade, review=False):
     # 선생님이 대시보드에서 적은 단원별 풀이 원칙 (+ 예전 custom_notes.txt)
-    custom_notes = method_notes_block()
+    custom_notes = method_notes_block() + (wrong_part_block() if review else "")
 
     default_prompt = (
         GLOBAL_MATH_TUTORING_CONSTITUTION
@@ -105,7 +106,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
 
     messages_key = f"{state_prefix}_messages"
     upload_key_key = f"{state_prefix}_last_upload_key"
-    system_prompt = load_system_prompt(st.session_state.student_grade)
+    system_prompt = load_system_prompt(st.session_state.student_grade, review=with_solution_uploader)
 
     uploaded_solution = None
     uploaded_problem = None
@@ -142,6 +143,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 st.session_state.pop(f"{state_prefix}_ocr_edit_area", None)
                 st.rerun()
 
+            render_wrong_part_picker(state_prefix)
             if st.session_state.upload_mode != "pen":
                 st.caption("💡 tip: 연필선이 선명할수록, 그림자가 지지 않게 수직으로 찍을수록 AI가 더 정확하게 읽어요!")
 
@@ -297,6 +299,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             label = "📷 문제 사진을 올렸어요!"
 
             matched_type_code = ""
+            teacher_note = ""
 
             try:
                 if db_problem:
@@ -362,22 +365,20 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     if not parsed_ok:
                         bot_reply = coaching or "(빈 응답)"
                     else:
-                        st.info(f"💡 **문제 핵심:** {core_concept}")
-                        st.info(f"🧭 **추천 정석 풀이:** {best_path}")
-                        st.markdown("**📝 풀이 첨삭 및 코칭**")
-                        st.markdown(coaching)
-                        bot_reply = (
-                            f"💡 **문제 핵심:** {core_concept}\n\n"
-                            f"🧭 **추천 정석 풀이:** {best_path}\n\n"
-                            f"📝 **풀이 첨삭 및 코칭**\n\n{coaching}"
+                        # 학생 화면에는 '틀린 곳 → 이유 → 질문 하나'만. 핵심 개념·정석 풀이는 답을
+                        # 알려 주는 셈이라 숨기고, 선생님 기록에만 남긴다.
+                        bot_reply = coaching + (
+                            "\n\n고쳤으면 **왜 그런지 한 문장으로** 아래에 적어 줘. 설명까지 맞으면 통과!"
                         )
+                        teacher_note = f"[핵심] {core_concept}\n[정석 풀이] {best_path}"
                     log_label = "풀이 검토 사진 제출(Solve-First & Diagnose)"
 
                 # 감지된 문제 번호가 있으면 그걸, 없으면 참조 태그로 잡힌 유형 코드를
                 # 남겨야 선생님 대시보드에서 "몇 번 문제/어떤 유형 첨삭 기록인지"가 바로
                 # 보인다 - matched_type_code는 참조용이라 없을 수도 있다(빈 문자열).
                 log_student_question(
-                    detected_code or matched_type_code, p_bytes, "", bot_reply,
+                    detected_code or matched_type_code, p_bytes, "",
+                    bot_reply + (f"\n\n{teacher_note}" if teacher_note else ""),
                     book_title=selected_book_title if detected_code else "",
                 )
 

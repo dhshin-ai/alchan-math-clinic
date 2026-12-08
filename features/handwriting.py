@@ -2,6 +2,7 @@
 
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
+from core.review_focus import wrong_part_block
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFont
@@ -214,7 +215,7 @@ def verify_transcribed_solution(transcribed_text, student_grade, reference_solut
     response = client.messages.create(
         model=MODEL_NAME,
         max_tokens=1200,
-        system=HANDWRITING_VERIFY_SYSTEM_PROMPT + method_notes_block(),
+        system=HANDWRITING_VERIFY_SYSTEM_PROMPT + method_notes_block() + wrong_part_block(),
         messages=[{
             "role": "user",
             "content": (
@@ -334,7 +335,7 @@ def verify_image_against_reference(image_bytes, media_type, reference_solution, 
             "요약. 차이가 없으면 어디까지 정석 해설과 일치하는지 1줄로 요약)\n"
             "HINT: (정석 해설/정답을 그대로 노출하지 않는 소크라테스식 역질문 1줄. 수식은 "
             "'$...$'로 표기)"
-        ) + method_notes_block(),
+        ) + method_notes_block() + wrong_part_block(),
         messages=[{
             "role": "user",
             "content": [
@@ -536,11 +537,23 @@ ANALYZE_AND_COACH_SYSTEM_PROMPT = (
     "부호/연산 오류가 난 정확한 지점만 짚어라 - 맞게 쓴 줄을 의심하지 마라.\n"
     "7. 두 경우 모두 최종 정답 수치를 직접 알려주지 말고, 소크라테스식 유도 질문/코멘트로 "
     "마무리하라.\n\n"
-    "★ [출력 형식 - 반드시 이 3개 라벨 그대로, 다른 설명 없이]:\n"
-    "CORE_CONCEPT: (이 문제의 핵심 개념/성질 1줄)\n"
-    "BEST_PATH: (그 성질을 적용한 추천 정석 풀이 로드맵 1~2줄)\n"
-    "COACHING: (학생 풀이에 대한 진단 및 코칭 멘트. 여러 줄 가능하며, 수식은 인라인 "
-    "$...$로 짧게만 인용하고 긴 계산식은 $$...$$ 독립 줄로 쓸 것)"
+    "★ [PROOV 첨삭 원칙 - 풀이를 설명해 주는 앱이 아니다]:\n"
+    "- 학생이 '어디서, 왜' 틀렸는지만 정확히 짚고, 고치는 건 학생이 하게 한다.\n"
+    "- 맞게 한 부분은 칭찬도 설명도 하지 마라. 풀이 전체를 다시 설명하지 마라.\n"
+    "- 객관식이면 네가 구한 정답 번호와 학생이 고른 번호를 비교하라. 보기(ㄱ·ㄴ·ㄷ) 문제면 정답 조합과 "
+    "학생이 고른 조합에서 '다른 보기'가 학생이 틀린 보기다.\n"
+    "- 학생의 손글씨·그림에서 그 판단의 근거가 된 부분(식 한 줄, 그래프 개형, 표시)을 찾아 그게 왜 "
+    "어긋났는지 짚어라. 근거를 안 썼으면 '근거가 없다'고 말하라.\n"
+    "- 정답, 고친 식, 최종 수치는 말하지 마라.\n\n"
+    "★ [출력 형식 - 반드시 이 라벨 그대로, 다른 설명 없이]:\n"
+    "VERDICT: (한 줄. 학생이 틀린 곳. 예: '고른 답 ①은 정답이 아니야. ㄴ 판단에서 틀렸어.' / "
+    "'3번째 줄에서 틀렸어.' / 다 맞았으면 '다 맞았어!')\n"
+    "WHERE: (1~2줄. 학생 풀이의 어느 부분이 왜 어긋났는지. 예: 'ㄴ 그래프에서 x<3 쪽 곡선을 원점 아래로 "
+    "그렸는데, 그 곡선이 y축과 어디서 만나는지 확인 안 했어.')\n"
+    "QUESTION: (학생이 스스로 고칠 수 있게 하는 질문 딱 1개)\n"
+    "CORE_CONCEPT: (선생님용 기록 - 이 문제의 핵심 개념 1줄)\n"
+    "BEST_PATH: (선생님용 기록 - 정석 풀이 로드맵 1~2줄)\n"
+    "수식은 인라인 $...$로 짧게만 쓸 것."
 )
 
 
@@ -556,9 +569,15 @@ def parse_coaching_response(raw_text):
     core_concept, best_path = "", ""
     coaching_lines = []
     in_coaching = False
+    short = {}
     for line in (raw_text or "").splitlines():
         stripped = line.strip()
         upper = stripped.upper()
+        hit = next((k for k in ("VERDICT", "WHERE", "QUESTION") if upper.startswith(k + ":")), None)
+        if hit:
+            short[hit] = stripped.split(":", 1)[1].strip()
+            in_coaching = False
+            continue
         if upper.startswith("CORE_CONCEPT:"):
             core_concept = stripped.split(":", 1)[1].strip()
             in_coaching = False
@@ -572,6 +591,15 @@ def parse_coaching_response(raw_text):
             coaching_lines.append(line)
 
     coaching = "\n".join(coaching_lines).strip()
+    if short:  # 새 형식: 틀린 곳 → 이유 → 질문 하나
+        parts = []
+        if short.get("VERDICT"):
+            parts.append(f"**{short['VERDICT']}**")
+        if short.get("WHERE"):
+            parts.append(short["WHERE"])
+        if short.get("QUESTION"):
+            parts.append(f"👉 {short['QUESTION']}")
+        coaching = "\n\n".join(parts)
     parsed_ok = bool(core_concept or best_path or coaching)
     if not parsed_ok:
         coaching = (raw_text or "").strip()
@@ -601,7 +629,7 @@ def analyze_and_coach_math_solution(image_bytes, media_type, student_grade, taxo
     response = client.messages.create(
         model=MODEL_NAME,
         max_tokens=1200,
-        system=ANALYZE_AND_COACH_SYSTEM_PROMPT.replace("{ACADEMY}", get_branding()["academy_name"]) + method_notes_block(),
+        system=ANALYZE_AND_COACH_SYSTEM_PROMPT.replace("{ACADEMY}", get_branding()["academy_name"]) + method_notes_block() + wrong_part_block(),
         messages=[{
             "role": "user",
             "content": [
