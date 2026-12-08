@@ -2,6 +2,7 @@
 
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
+from core.redpen import draw_marks, mark_instruction, parse_marks, prepare_photo
 from core.review_focus import render_wrong_part_picker, wrong_part_block
 from PIL import Image
 from PIL import ImageOps
@@ -300,6 +301,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
 
             matched_type_code = ""
             teacher_note = ""
+            marked_photo = None
 
             try:
                 if db_problem:
@@ -356,10 +358,21 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                         f"[모드: {mode} / 과목: {st.session_state.student_grade}] 문제를 먼저 읽고 "
                         "최적의 정석 풀이를 스스로 세운 뒤, 그 기준으로 손글씨 풀이를 진단/코칭했어."
                     )
-                    with st.spinner("문제를 읽고 최적의 정석 풀이를 세우는 중입니다..."):
+                    # 🖍️ 빨간 펜: AI가 보는 사진 = 우리가 그릴 사진이 되도록 먼저 똑바로 세우고 줄인다.
+                    try:
+                        pen_bytes, pen_w, pen_h = prepare_photo(p_bytes)
+                        pen_type, pen_extra = "image/jpeg", mark_instruction(pen_w, pen_h)
+                    except Exception:
+                        pen_bytes, pen_w, pen_h, pen_type, pen_extra = p_bytes, 0, 0, uploaded_problem.type, ""
+                    with st.spinner("풀이에서 틀린 곳을 찾는 중입니다..."):
                         raw_coaching = analyze_and_coach_math_solution(
-                            p_bytes, uploaded_problem.type, st.session_state.student_grade, taxonomy_hint,
+                            pen_bytes, pen_type, st.session_state.student_grade, taxonomy_hint, pen_extra,
                         )
+                    if pen_extra:
+                        try:
+                            marked_photo = draw_marks(pen_bytes, parse_marks(raw_coaching, pen_w, pen_h))
+                        except Exception as e:
+                            print(f"[빨간 펜] 그리기 실패(무시): {e!r}")
                     core_concept, best_path, coaching, parsed_ok = parse_coaching_response(raw_coaching)
 
                     if not parsed_ok:
@@ -377,7 +390,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 # 남겨야 선생님 대시보드에서 "몇 번 문제/어떤 유형 첨삭 기록인지"가 바로
                 # 보인다 - matched_type_code는 참조용이라 없을 수도 있다(빈 문자열).
                 log_student_question(
-                    detected_code or matched_type_code, p_bytes, "",
+                    detected_code or matched_type_code, marked_photo or p_bytes, "",
                     bot_reply + (f"\n\n{teacher_note}" if teacher_note else ""),
                     book_title=selected_book_title if detected_code else "",
                 )
@@ -389,7 +402,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     "images": images_submitted,
                     "api_text": api_text,
                 })
-                st.session_state[messages_key].append({"role": "assistant", "content": bot_reply})
+                st.session_state[messages_key].append({"role": "assistant", "content": bot_reply, "marked": marked_photo})
                 log_to_slack_and_gsheet(
                     st.session_state.student_name, st.session_state.student_grade, mode, log_label, bot_reply,
                     skip_telegram=True,

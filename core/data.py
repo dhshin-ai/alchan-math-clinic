@@ -94,6 +94,8 @@ def _serialize_messages(messages):
         m = {"role": msg["role"], "content": msg["content"]}
         if msg.get("api_text"):
             m["api_text"] = msg["api_text"]
+        if msg.get("marked"):
+            m["marked"] = base64.b64encode(msg["marked"]).decode("utf-8")
         if msg.get("images"):
             m["images"] = [
                 {"data": base64.b64encode(img["bytes"]).decode("utf-8"), "mime": img.get("mime", "image/jpeg")}
@@ -110,6 +112,8 @@ def _deserialize_messages(raw_messages):
         m = {"role": msg["role"], "content": msg["content"]}
         if msg.get("api_text"):
             m["api_text"] = msg["api_text"]
+        if msg.get("marked"):
+            m["marked"] = base64.b64decode(msg["marked"])
         if msg.get("images"):
             m["images"] = [
                 {"bytes": base64.b64decode(img["data"]), "mime": img.get("mime", "image/jpeg")}

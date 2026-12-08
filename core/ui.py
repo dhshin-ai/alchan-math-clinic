@@ -942,6 +942,8 @@ def render_assistant_content(content):
 def _render_clinic_message(msg):
     with st.chat_message(msg["role"]):
         if msg["role"] == "assistant":
+            if msg.get("marked"):  # 🖍️ 빨간 펜 첨삭 사진
+                st.image(msg["marked"], use_container_width=True)
             render_assistant_content(msg["content"])
         elif msg.get("images"):
             for img in msg["images"]:
