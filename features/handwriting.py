@@ -573,6 +573,9 @@ def parse_coaching_response(raw_text):
     for line in (raw_text or "").splitlines():
         stripped = line.strip()
         upper = stripped.upper()
+        if upper.startswith("MARK:"):  # 빨간 펜 위치 (core/redpen.py가 따로 읽는다)
+            in_coaching = False
+            continue
         hit = next((k for k in ("VERDICT", "WHERE", "QUESTION") if upper.startswith(k + ":")), None)
         if hit:
             short[hit] = stripped.split(":", 1)[1].strip()
@@ -606,7 +609,7 @@ def parse_coaching_response(raw_text):
     return core_concept, best_path, coaching, parsed_ok
 
 
-def analyze_and_coach_math_solution(image_bytes, media_type, student_grade, taxonomy_hint=""):
+def analyze_and_coach_math_solution(image_bytes, media_type, student_grade, taxonomy_hint="", extra_text=""):
     """'Solve-First & Diagnose' 2단계 씽킹 엔진 - 63개 유형 중 하나로 사진을 억지로 묶는
     고정 분류 없이, 모델이 문제 지문을 직접 읽고 최적의 정석 풀이(Best-Path)를 스스로
     세운 뒤 그 기준으로 학생의 손글씨 풀이를 진단/코칭한다.
@@ -625,7 +628,7 @@ def analyze_and_coach_math_solution(image_bytes, media_type, student_grade, taxo
     user_text += (
         "이 사진 속 문제를 읽고 1단계(Best-Path 수립)부터 끝낸 뒤, 2단계(학생 풀이 진단/"
         "코칭)까지 진행해줘."
-    )
+    ) + extra_text
     response = client.messages.create(
         model=MODEL_NAME,
         max_tokens=1200,
