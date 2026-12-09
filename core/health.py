@@ -27,6 +27,10 @@ REQUIRED = {
     "wrong_notes": ["kakao_id", "lines", "reflection", "retry_due", "status"],
     "parent_links": ["kakao_id", "revoked_at"],
     "student_comments": ["kakao_id", "text"],
+    "ops_students": ["id", "academy_id", "name", "grade", "active"],
+    "ops_days": ["student_id", "day", "status", "planner_done"],
+    "ops_tests": ["student_id", "day", "status", "score"],
+    "ops_memos": ["student_id", "day", "text"],
 }
 REQUIRED_BUCKETS = ["student_uploads", "ocr-corrections"]
 

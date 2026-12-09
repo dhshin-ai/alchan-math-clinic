@@ -25,6 +25,7 @@ from core.branding import clear_branding_cache, get_branding, update_academy_bra
 from features.needed_solutions import render_needed_solutions_section
 from features.own_solution import render_own_solution_maker
 from features.explain_teacher import render_explain_class_status, render_explain_mission_maker
+from features.ops_1to7 import render_ops
 from features.plan_missions import render_plan_missions
 from features.unit_rules_admin import render_unit_rules_section
 from features.understanding_view import render_student_insight_section
@@ -504,12 +505,13 @@ def render_teacher_dashboard():
         ("mission", "설명 미션", "오늘 미션 내기 · 반 현황", "record_voice_over"),
         ("records", "학생 기록", "이해도 지도 · 학부모 링크", "insights"),
         ("solutions", "해설·풀이 원칙", "단원별 원칙 · 자체 해설", "menu_book"),
+        ("ops", "1to7 운영", "현황판 · 대기열 · 리포트", "dashboard"),
         ("settings", "설정", "학원 화면 · 계정 관리", "settings"),
     ]
     if st.session_state.get("teacher_menu") not in [m[0] for m in menu_cards]:
         st.session_state["teacher_menu"] = "mission"
     menu = st.session_state["teacher_menu"]
-    grid = st.columns(2) + st.columns(2)  # 2 x 2 (폭이 좁아도 글자가 잘리지 않게)
+    grid = st.columns(2) + st.columns(2) + st.columns(2)  # 2열 (폭이 좁아도 글자가 잘리지 않게)
     for col, (key, title, sub, icon) in zip(grid, menu_cards):
         on = "_on" if key == menu else ""
         if col.button(f"**{title}**  \n{sub}", icon=f":material/{icon}:", use_container_width=True,
@@ -544,6 +546,9 @@ def render_teacher_dashboard():
                 render_solution_db_admin_section()
         else:
             render_unit_rules_section()
+
+    elif menu == "ops":
+        render_ops()
 
     else:  # settings
         render_branding_settings_section()
