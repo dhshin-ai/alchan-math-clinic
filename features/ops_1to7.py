@@ -83,7 +83,7 @@ def render_ops():
     days = day_rows(aid, today)
     waiting = [t for t in tests_waiting(aid) if t.get("student_id") in {s["id"] for s in students}]
     now = datetime.now(KST)
-    render_page_header("dashboard", "1to7 운영", f"{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {_me()}")
+    render_page_header("dashboard", f"{get_branding()['academy_name']} 1to7", f"{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {_me()}")
     recorded = sum(1 for s in students if days.get(s["id"]))
     _stats([(len(students), "1to7 학생", False), (recorded, "오늘 기록", False),
             (len(waiting), "첨삭 대기", bool(waiting))])
