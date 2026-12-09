@@ -45,6 +45,14 @@ def add_students(academy_id, pairs):
         return 0, str(e)
 
 
+def set_grade(student_id, grade):
+    try:
+        supabase.table("ops_students").update({"grade": grade}).eq("id", student_id).execute()
+        return True
+    except Exception:
+        return False
+
+
 def hide_student(student_id):
     try:
         supabase.table("ops_students").update({"active": False}).eq("id", student_id).execute()
