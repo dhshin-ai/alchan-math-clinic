@@ -18,7 +18,7 @@ from core.branding import get_branding
 from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, day_rows, days_between, hide_student, list_students,
                          memos_between, memos_on_day, set_grade, tests_between, tests_waiting, update_test, upsert_day)
-from core.ui import get_response_text, render_page_header
+from core.ui import get_response_text
 
 TABS = ["기록", "첨삭 대기", "리포트", "명단"]
 # 바쁠 때 누르기만 하면 되는 메모 (리포트 글 재료). 부족하면 아래 칸에 직접.
@@ -50,56 +50,82 @@ def _pct(score):
 
 
 def _stats(items):
-    """앱 공통 카드 느낌의 숫자 칸 (흰 카드 · 얇은 테두리 · 청록 숫자)."""
-    cells = "".join(f'<div class="ops-stat{" hot" if hot else ""}"><b>{html.escape(str(v))}</b>'
+    """파란 띠 안의 큰 숫자 (진도표 메이커처럼 칸 없이 숫자만). hot이면 노란 형광펜."""
+    cells = "".join(f'<div class="ops-fig{" hot" if hot else ""}"><b>{html.escape(str(v))}</b>'
                     f'<span>{html.escape(k)}</span></div>' for v, k, hot in items)
-    st.markdown(f'<div class="ops-stats" style="grid-template-columns:repeat({len(items)},minmax(0,1fr))">'
-                f'{cells}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="ops-figs">{cells}</div>', unsafe_allow_html=True)
 
 
-OPS_CSS = """
+# 1to7 전용 화면: 진도표 메이커와 같은 코발트 띠 + 흰 바탕 + 코랄·형광펜 포인트
+OPS_THEME = """
 <style>
-.ops-stats{display:grid;gap:0.5rem;margin:0.2rem 0 0.9rem}
-.ops-stat{background:#FFFFFF;border:1px solid var(--c-line);border-radius:16px;padding:0.7rem 0.3rem;
-  display:flex;flex-direction:column;align-items:center;gap:0.1rem}
-.ops-stat b{font-size:1.4rem;font-weight:900;color:var(--c-teal-dark);line-height:1.2}
-.ops-stat span{font-size:0.78rem;color:var(--c-muted)}
-.ops-stat.hot{border-color:var(--c-amber);background:var(--c-amber-soft)}
-.ops-stat.hot b{color:var(--c-amber-ink)}
-[class*="st-key-card_opsnav"] button{min-height:3.6rem !important}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap');
+:root{--ops-blue:#2346D8;--ops-ink:#121726;--ops-mut:#596178;--ops-line:#E2E5EE;--ops-panel:#F4F6FC;
+  --ops-coral:#FF5A4E;--ops-hl:#FFF3A8;
+  --c-teal:#2346D8;--c-teal-dark:#1A36B0;--c-teal-soft:#F4F6FC;--c-navy:#121726;--c-bg:#FFFFFF;
+  --c-ink:#121726;--c-muted:#596178;--c-line:#E2E5EE;--c-amber:#FF5A4E;--c-amber-soft:#FFF3A8;--c-amber-ink:#121726}
+.stApp,.stApp *:not([data-testid*="Icon"]):not([data-testid*="icon"]):not([class*="material"]):not([class*="Icon"]){font-family:"IBM Plex Sans KR",system-ui,sans-serif}
+.stApp{background:#FFFFFF !important}
+header[data-testid="stHeader"]{background:var(--ops-blue) !important}
+/* 위쪽 코발트 띠: 화면 폭 끝까지 */
+.st-key-opsband{background:var(--ops-blue);color:#fff;width:100vw !important;max-width:100vw;
+  margin-left:calc(50% - 50vw);margin-top:-6rem;padding:4.4rem max(4vw,16px) 0;gap:0.4rem}
+.st-key-opsband > div{max-width:704px;margin:0 auto;width:100%}
+.st-key-opsband p.ops-title{margin:0 !important;font-size:2.1rem !important;line-height:1.1 !important;font-weight:700 !important;letter-spacing:-0.02em;color:#fff !important}
+.st-key-opsband p.ops-sub{margin:0.4rem 0 0 !important;font-size:0.95rem !important;color:#fff !important;opacity:.85}
+.ops-figs{display:flex;flex-wrap:wrap;gap:0.4rem 1.5rem;margin:1rem 0 0.7rem}
+.ops-fig{display:flex;flex-direction:column;align-items:flex-start}
+.ops-fig b{display:block;font-size:1.9rem;line-height:1.1;font-weight:700;color:#fff}
+.ops-fig span{font-size:0.8rem;color:#fff;opacity:.85;margin-top:0.15rem}
+.ops-fig.hot b{color:#121726;background:var(--ops-hl);border-radius:6px;padding:0 0.4rem;margin-left:-0.4rem}
+/* 메뉴 = 띠에 붙은 탭 */
+.st-key-opsband [data-testid="stHorizontalBlock"]{flex-wrap:nowrap !important;gap:6px !important}
+.st-key-opsband [data-testid="stColumn"]{min-width:0 !important;width:auto !important;flex:1 1 0 !important}
+[class*="st-key-opstab_"] button{background:rgba(255,255,255,.14) !important;border:0 !important;color:#fff !important;
+  border-radius:10px 10px 0 0 !important;min-height:2.9rem !important;padding:0.3rem 0.2rem !important;box-shadow:none !important}
+[class*="st-key-opstab_"] button p{color:#fff !important;font-size:0.9rem !important;font-weight:500 !important;white-space:nowrap}
+[class*="st-key-opstab_"][class*="_on"] button{background:#FFFFFF !important}
+[class*="st-key-opstab_"][class*="_on"] button p{color:var(--ops-ink) !important;font-weight:700 !important}
+/* 아래 내용: 흰 바탕, 납작한 카드 */
+[class*="st-key-card_"] button{border:1px solid var(--ops-line) !important;border-radius:10px !important;background:#fff !important}
+[class*="st-key-card_"] button:hover{border-color:var(--ops-blue) !important}
+[class*="st-key-card_"] [data-testid="stIconMaterial"]{background:var(--ops-panel) !important;color:var(--ops-blue) !important;border-radius:10px !important}
+[data-testid="stExpander"] details,[data-testid="stVerticalBlockBorderWrapper"]{border-radius:10px !important}
+[data-testid^="stBaseButton-primary"]{background:var(--ops-blue) !important;border-radius:10px !important}
+[data-testid^="stBaseButton-secondary"]{border-radius:10px !important}
+button[data-variant][data-selected="true"]{background:var(--ops-blue) !important;border-color:var(--ops-blue) !important}
+button[data-variant][data-selected="true"] *{color:#FFFFFF !important}
+[data-testid="stAlert"]{border-radius:10px !important}
+h1,h2,h3,h4{color:var(--ops-ink) !important}
 </style>
 """
 
 
-NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
-       ("리포트", "forum", "학부모 카톡 글"), ("명단", "groups", "")]
-
-
 def render_ops():
     aid = teacher_academy_id()
-    st.markdown(OPS_CSS, unsafe_allow_html=True)
+    st.markdown(OPS_THEME, unsafe_allow_html=True)
     students = list_students(aid)
     today = _today().isoformat()
     days = day_rows(aid, today)
     waiting = [t for t in tests_waiting(aid) if t.get("student_id") in {s["id"] for s in students}]
     now = datetime.now(KST)
-    render_page_header("dashboard", f"{get_branding()['academy_name']} 1to7", f"{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {_me()}")
-    att = [_att(days.get(s["id"])) for s in students]
-    _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
-            (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (len(waiting), "첨삭 대기", bool(waiting))])
-
     if "ops_tab" not in st.session_state:
         st.session_state["ops_tab"] = "기록" if students else "명단"
     tab = st.session_state["ops_tab"]
-    subs = {"첨삭 대기": f"{len(waiting)}건 기다리는 중" if waiting else "기다리는 것 없음",
-            "명단": f"{len(students)}명"}
-    grid = st.columns(2) + st.columns(2)
-    for col, (name, icon, sub) in zip(grid, NAV):
-        on = "_on" if name == tab else ""
-        if col.button(f"**{name}**  \n{sub or subs.get(name, '')}", icon=f":material/{icon}:",
-                      key=f"card_opsnav_{NAV.index((name, icon, sub))}{on}", use_container_width=True):
-            st.session_state["ops_tab"] = name
-            st.rerun()
+    att = [_att(days.get(s["id"])) for s in students]
+    with st.container(key="opsband"):
+        st.markdown(f'<p class="ops-title">{html.escape(get_branding()["academy_name"])} 1to7</p>'
+                    f'<p class="ops-sub">{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {html.escape(_me())}</p>',
+                    unsafe_allow_html=True)
+        _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
+                (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (len(waiting), "첨삭 대기", bool(waiting))])
+        for i, (col, name) in enumerate(zip(st.columns(len(TABS)), TABS)):
+            on = "_on" if name == tab else ""
+            label = f"{name} {len(waiting)}" if name == "첨삭 대기" and waiting else name
+            if col.button(label, key=f"opstab_{i}{on}", use_container_width=True):
+                st.session_state["ops_tab"] = name
+                st.rerun()
+    st.write("")
 
     flash = st.session_state.pop("ops_flash", None)
     if flash:
