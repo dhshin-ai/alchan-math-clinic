@@ -21,6 +21,9 @@ from core.ops_db import (add_memo, add_students, add_test, day_rows, days_betwee
 from core.ui import get_response_text, render_page_header
 
 TABS = ["기록", "첨삭 대기", "리포트", "명단"]
+# 바쁠 때 누르기만 하면 되는 메모 (리포트 글 재료). 부족하면 아래 칸에 직접.
+MEMO_TAGS = ["숙제 완료", "숙제 밀림", "집중 잘함", "집중 부족", "질문 많이 함", "오답 정리 완료",
+             "자습 시간 추가", "휴대폰 주의", "지각", "일찍 하원"]
 WEEK = "월화수목금토일"
 
 
@@ -154,7 +157,8 @@ def _record(aid, students, days, today):
                 title = c1.text_input("테스트", placeholder="예: 나머지정리 미니")
                 score = c2.text_input("점수", placeholder="예: 7/10")
                 wrong = st.text_input("틀린 문항 (선생님 첨삭이 필요하면)", placeholder="예: 3, 7, 9")
-                memo = st.text_input("한 줄 메모", placeholder="예: 숙제 밀림, 자습 2시간 배정")
+                tags = st.pills("메모 (눌러서 여러 개)", MEMO_TAGS, selection_mode="multi", key=f"ops_tags_{s['id']}")
+                extra = st.text_input("더 적을 게 있으면", placeholder="예: 다음 주 인수분해 보충")
                 if st.form_submit_button("저장", type="primary", use_container_width=True):
                     me = _me()
                     if rate is not None:
@@ -165,7 +169,7 @@ def _record(aid, students, days, today):
                     if title.strip() or score.strip():
                         add_test(aid, s["id"], today, title.strip() or "테스트", score.strip(), wrong.strip(),
                                  tutor, "review" if wrong.strip() else "done", me)
-                    add_memo(aid, s["id"], today, memo, me)
+                    add_memo(aid, s["id"], today, " · ".join(list(tags or []) + ([extra.strip()] if extra.strip() else [])), me)
                     st.rerun()
 
 
