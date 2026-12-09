@@ -36,7 +36,7 @@ from core.teachers import (
 from core.health import render_db_health_banner
 from core.remember import remember_teacher
 from core.data import _iso_to_kst_label, fetch_student_questions
-from core.ui import get_response_text, show_friendly_error
+from core.ui import get_response_text, render_page_header, show_friendly_error
 from features.archive import _format_student_question_labels, _is_general_question
 
 def render_student_questions_dashboard_section():
@@ -759,6 +759,19 @@ def render_teacher_entry_point():
     """
     st.markdown("---")
     with st.expander("선생님 모드 진입", icon=":material/badge:"):
+        _teacher_login_form()
+
+
+def render_teacher_gate():
+    """선생님·조교 전용 주소(?t)로 들어왔을 때: 학생 화면 없이 로그인만."""
+    render_page_header("badge", "선생님 · 조교 로그인", f"{get_branding()['academy_name']} · PROOV")
+    with st.container(border=True):
+        _teacher_login_form()
+    st.caption("이 주소를 홈 화면에 추가해 두면 다음부터 바로 열려요. 한 번 로그인하면 이 기기에서는 유지돼요.")
+
+
+def _teacher_login_form():
+    if True:
         # 같은 접속(세션)에서 연속으로 틀리면 잠시 잠근다 - 비밀번호 무작위 대입 방지.
         locked_until = st.session_state.get("teacher_login_locked_until", 0)
         if time.time() < locked_until:
