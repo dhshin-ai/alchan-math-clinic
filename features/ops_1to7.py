@@ -84,9 +84,9 @@ def render_ops():
     waiting = [t for t in tests_waiting(aid) if t.get("student_id") in {s["id"] for s in students}]
     now = datetime.now(KST)
     render_page_header("dashboard", f"{get_branding()['academy_name']} 1to7", f"{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {_me()}")
-    recorded = sum(1 for s in students if days.get(s["id"]))
-    _stats([(len(students), "1to7 학생", False), (recorded, "오늘 기록", False),
-            (len(waiting), "첨삭 대기", bool(waiting))])
+    att = [_att(days.get(s["id"])) for s in students]
+    _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
+            (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (len(waiting), "첨삭 대기", bool(waiting))])
 
     if "ops_tab" not in st.session_state:
         st.session_state["ops_tab"] = "기록" if students else "명단"
@@ -124,8 +124,40 @@ def _summary(d, tests, memos):
     return " · ".join(bits)
 
 
+def _att(d):
+    """그날 출결: 출석 / 결석 / 미확인 (기록을 하나라도 남기면 출석으로 본다)."""
+    if not d or d.get("status") in (None, "", "미등원"):
+        return "미확인"
+    return "결석" if d.get("status") == "결석" else "출석"
+
+
+def _quick_attendance(aid, students, days, today):
+    """출결 확인 전인 학생들을 이름만 눌러 한 번에 출석/결석."""
+    todo = [s for s in students if _att(days.get(s["id"])) == "미확인"]
+    if not todo:
+        return
+    names = {s["id"]: s["name"] for s in todo}
+    with st.expander(f"출결 한 번에 체크 · 확인 전 {len(todo)}명", icon=":material/how_to_reg:", expanded=True):
+        picked = st.pills("이름을 눌러 고르세요", list(names), format_func=names.get, selection_mode="multi",
+                          key=f"ops_att_pick_{len(todo)}") or []
+        a, b, c = st.columns(3)
+        if a.button("출석", key="ops_att_in", type="primary", use_container_width=True, disabled=not picked):
+            for sid in picked:
+                upsert_day(aid, sid, today, _me(), status="등원")
+            st.rerun()
+        if b.button("결석", key="ops_att_out", use_container_width=True, disabled=not picked):
+            for sid in picked:
+                upsert_day(aid, sid, today, _me(), status="결석")
+            st.rerun()
+        if c.button("남은 사람 모두 출석", key="ops_att_all", use_container_width=True):
+            for sid in names:
+                upsert_day(aid, sid, today, _me(), status="등원")
+            st.rerun()
+
+
 def _record(aid, students, days, today):
-    pick = st.pills("구분", ["전체", "중등", "고등", "오늘 아직"], default="전체", key="ops_filter",
+    _quick_attendance(aid, students, days, today)
+    pick = st.pills("구분", ["전체", "중등", "고등", "출결 확인 전", "결석"], default="전체", key="ops_filter",
                     label_visibility="collapsed") or "전체"
     start = (_today() - timedelta(days=_today().weekday())).isoformat()
     week_tests = tests_between(aid, start, today)
@@ -138,13 +170,16 @@ def _record(aid, students, days, today):
         d = days.get(s["id"], {})
         t_today = [t for t in week_tests if t["student_id"] == s["id"] and str(t.get("day")) == today]
         m_today = today_memos.get(s["id"], [])
-        if pick == "오늘 아직" and (d or t_today):
+        att = _att(d)
+        if (pick == "출결 확인 전" and att != "미확인") or (pick == "결석" and att != "결석"):
             continue
         summ = _summary(d, t_today, m_today)
         done = bool(summ)
-        with st.popover(f"**{s['name']}** {s.get('grade', '')}  \n{summ if done else '오늘 기록 없음'}",
-                        icon=":material/task_alt:" if done else ":material/pending:", use_container_width=True,
-                        key=f"card_opsrow_{s['id']}{'' if done else '_amber'}"):
+        line = {"결석": "결석", "미확인": "출결 확인 전"}.get(att) or (summ if done else "출석 · 아직 기록 없음")
+        icon = {"결석": "person_off", "미확인": "pending"}.get(att, "task_alt" if done else "how_to_reg")
+        tone = {"결석": "_alt", "미확인": "_amber"}.get(att, "")
+        with st.popover(f"**{s['name']}** {s.get('grade', '')}  \n{line}", icon=f":material/{icon}:",
+                        use_container_width=True, key=f"card_opsrow_{s['id']}{tone}"):
             hist = []
             for r in sorted((r for r in week_days if r["student_id"] == s["id"] and r.get("planner_done")),
                             key=lambda r: r["day"]):
@@ -154,6 +189,8 @@ def _record(aid, students, days, today):
             if hist:
                 st.caption("이번 주: " + " · ".join(hist))
             with st.form(f"ops_rec_{s['id']}", border=False, clear_on_submit=True):
+                att_pick = st.pills("출결", ["출석", "결석"], default=None if att == "미확인" else att,
+                                    key=f"ops_att_{s['id']}_{att}")
                 rate = st.pills("플래너 달성 (확인했으면)", [100, 80, 60, 40, 20, 0], format_func=lambda v: f"{v}%",
                                 key=f"ops_rate_{s['id']}")
                 c1, c2 = st.columns(2)
@@ -165,12 +202,19 @@ def _record(aid, students, days, today):
                 if st.form_submit_button("저장", type="primary", use_container_width=True):
                     me = _me()
                     results, done = [], []
+                    if att_pick == "결석":
+                        results.append(upsert_day(aid, s["id"], today, me, status="결석"))
+                        done.append("결석")
+                    elif att_pick == "출석" and att != "출석" and rate is None:
+                        results.append(upsert_day(aid, s["id"], today, me, status="등원"))
+                        done.append("출석")
                     if rate is not None:
                         results.append(upsert_day(aid, s["id"], today, me, status="등원", planner_done=True,
                                                   planner_rate=rate, planner_by=me))
                         done.append(f"플래너 {rate}%")
-                    elif not d:
-                        results.append(upsert_day(aid, s["id"], today, me, status="등원"))
+                    elif not d and att_pick != "결석" and (title.strip() or score.strip() or wrong.strip()
+                                                         or tags or extra.strip()):
+                        results.append(upsert_day(aid, s["id"], today, me, status="등원"))  # 기록이 있으면 출석
                     # 틀린 문항만 적어도 첨삭 대기로 넘어가게 (테스트 이름·점수는 없어도 됨)
                     if title.strip() or score.strip() or wrong.strip():
                         need = bool(wrong.strip())
@@ -252,7 +296,7 @@ def _report(aid, students, days, today):
     drows = days_between(aid, s_iso, e_iso, sid)
     trows = tests_between(aid, s_iso, e_iso, sid)
     mrows = memos_between(aid, s_iso, e_iso, sid)
-    attend = sum(1 for r in drows if r.get("status") != "미등원")
+    attend = sum(1 for r in drows if r.get("status") not in ("미등원", "결석"))
     rates = [r["planner_rate"] for r in drows if r.get("planner_rate") is not None]
     pcts = [p for p in (_pct(t.get("score")) for t in trows) if p is not None]
     reviewed = sum(1 for t in trows if t.get("status") == "done" and t.get("wrong"))
