@@ -101,6 +101,9 @@ def render_ops():
             st.session_state["ops_tab"] = name
             st.rerun()
 
+    flash = st.session_state.pop("ops_flash", None)
+    if flash:
+        (st.success if flash[0] == "ok" else st.error)(flash[1])
     if not students and tab != "명단":
         st.info("먼저 '명단'에서 1to7 학생을 등록해 주세요.")
         return
@@ -161,21 +164,53 @@ def _record(aid, students, days, today):
                 extra = st.text_input("더 적을 게 있으면", placeholder="예: 다음 주 인수분해 보충")
                 if st.form_submit_button("저장", type="primary", use_container_width=True):
                     me = _me()
+                    results, done = [], []
                     if rate is not None:
-                        upsert_day(aid, s["id"], today, me, status="등원", planner_done=True, planner_rate=rate,
-                                   planner_by=me)
+                        results.append(upsert_day(aid, s["id"], today, me, status="등원", planner_done=True,
+                                                  planner_rate=rate, planner_by=me))
+                        done.append(f"플래너 {rate}%")
                     elif not d:
-                        upsert_day(aid, s["id"], today, me, status="등원")
-                    if title.strip() or score.strip():
-                        add_test(aid, s["id"], today, title.strip() or "테스트", score.strip(), wrong.strip(),
-                                 tutor, "review" if wrong.strip() else "done", me)
-                    add_memo(aid, s["id"], today, " · ".join(list(tags or []) + ([extra.strip()] if extra.strip() else [])), me)
+                        results.append(upsert_day(aid, s["id"], today, me, status="등원"))
+                    # 틀린 문항만 적어도 첨삭 대기로 넘어가게 (테스트 이름·점수는 없어도 됨)
+                    if title.strip() or score.strip() or wrong.strip():
+                        need = bool(wrong.strip())
+                        results.append(add_test(aid, s["id"], today, title.strip() or "테스트", score.strip(),
+                                                wrong.strip(), tutor, "review" if need else "done", me))
+                        done.append("첨삭 대기로 넘김" if need else "테스트")
+                    memo_text = " · ".join(list(tags or []) + ([extra.strip()] if extra.strip() else []))
+                    if memo_text:
+                        results.append(add_memo(aid, s["id"], today, memo_text, me))
+                        done.append("메모")
+                    if results and not all(results):
+                        st.session_state["ops_flash"] = ("error", f"{s['name']} 저장 중 일부가 실패했어요. "
+                                                         "잠시 후 다시 눌러 주세요.")
+                    elif done:
+                        st.session_state["ops_flash"] = ("ok", f"{s['name']}: " + " · ".join(done) + " 저장했어요")
+                    else:
+                        st.session_state["ops_flash"] = ("error", "저장할 내용이 없어요. 플래너·테스트·틀린 문항·메모 중 "
+                                                         "하나는 넣어 주세요.")
                     st.rerun()
 
 
 # ---------- ② 첨삭 대기: 조교가 넘긴 것 (날짜 상관없이 안 끝난 것) ----------
 def _waiting(aid, students, waiting, today):
     by_id = {s["id"]: s for s in students}
+    with st.expander("첨삭할 학생 넘기기", icon=":material/person_add:", expanded=not waiting):
+        with st.form("ops_send_review", border=False, clear_on_submit=True):
+            sid = st.selectbox("학생", list(by_id), format_func=lambda i: f"{by_id[i]['name']} {by_id[i].get('grade', '')}")
+            c1, c2 = st.columns(2)
+            title = c1.text_input("테스트·숙제", placeholder="예: 개념원리 p.84")
+            score = c2.text_input("점수 (있으면)", placeholder="예: 7/10")
+            wrong = st.text_input("틀린 문항", placeholder="예: 3, 7, 9")
+            if st.form_submit_button("첨삭 대기로 넘기기", type="primary", use_container_width=True):
+                if not wrong.strip():
+                    st.session_state["ops_flash"] = ("error", "틀린 문항을 적어 주세요.")
+                elif add_test(aid, sid, today, title.strip() or "테스트", score.strip(), wrong.strip(),
+                              get_branding()["tutor_name"], "review", _me()):
+                    st.session_state["ops_flash"] = ("ok", f"{by_id[sid]['name']} 첨삭 대기로 넘겼어요")
+                else:
+                    st.session_state["ops_flash"] = ("error", "저장하지 못했어요. 잠시 후 다시 눌러 주세요.")
+                st.rerun()
     if not waiting:
         st.success("첨삭 기다리는 학생이 없어요.")
         return
