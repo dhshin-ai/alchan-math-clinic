@@ -1,0 +1,160 @@
+"""1to7 운영 데이터 (migrations/013_ops_1to7.sql).
+
+모든 함수는 실패해도 앱이 멈추지 않게 빈 값/(False, 에러)를 돌려준다.
+"""
+from datetime import datetime, timezone
+
+from core.config import supabase
+
+STATUSES = ["미등원", "등원", "수업 중", "자습", "테스트 중", "채점 대기", "첨삭 대기", "하원"]
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _acad(q, academy_id):
+    return q.eq("academy_id", academy_id) if academy_id else q
+
+
+# ---------- 명단 ----------
+def list_students(academy_id):
+    if not supabase:
+        return []
+    try:
+        q = supabase.table("ops_students").select("*").eq("active", True)
+        rows = _acad(q, academy_id).execute().data or []
+        order = {"중1": 1, "중2": 2, "중3": 3, "고1": 4, "고2": 5, "고3": 6}
+        return sorted(rows, key=lambda r: (order.get(r.get("grade"), 9), r.get("name", "")))
+    except Exception:
+        return []
+
+
+def add_students(academy_id, pairs):
+    """pairs = [(이름, 학년)]. (추가한 수, 에러)"""
+    if not supabase:
+        return 0, "DB 연결이 없어요."
+    have = {(s["name"], s.get("grade", "")) for s in list_students(academy_id)}
+    rows = [{"academy_id": academy_id, "name": n, "grade": g, "active": True} for n, g in pairs if (n, g) not in have]
+    if not rows:
+        return 0, ""
+    try:
+        supabase.table("ops_students").insert(rows).execute()
+        return len(rows), ""
+    except Exception as e:
+        return 0, str(e)
+
+
+def hide_student(student_id):
+    try:
+        supabase.table("ops_students").update({"active": False}).eq("id", student_id).execute()
+        return True
+    except Exception:
+        return False
+
+
+# ---------- 그날 상태 · 플래너 ----------
+def day_rows(academy_id, day_iso):
+    """{student_id: ops_days row}"""
+    if not supabase:
+        return {}
+    try:
+        q = supabase.table("ops_days").select("*").eq("day", day_iso)
+        return {r["student_id"]: r for r in (_acad(q, academy_id).execute().data or [])}
+    except Exception:
+        return {}
+
+
+def upsert_day(academy_id, student_id, day_iso, by, **fields):
+    if not supabase:
+        return False
+    row = {"academy_id": academy_id, "student_id": student_id, "day": day_iso, "updated_by": by,
+           "updated_at": _now(), **fields}
+    try:
+        supabase.table("ops_days").upsert(row, on_conflict="student_id,day").execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 상태 저장 실패: {e!r}")
+        return False
+
+
+def days_between(academy_id, start_iso, end_iso, student_id=None):
+    if not supabase:
+        return []
+    try:
+        q = supabase.table("ops_days").select("*").gte("day", start_iso).lte("day", end_iso)
+        if student_id:
+            q = q.eq("student_id", student_id)
+        return _acad(q, academy_id).execute().data or []
+    except Exception:
+        return []
+
+
+# ---------- 테스트 · 첨삭 ----------
+def tests_for_day(academy_id, day_iso):
+    if not supabase:
+        return []
+    try:
+        q = supabase.table("ops_tests").select("*").eq("day", day_iso)
+        return _acad(q, academy_id).order("started_at").execute().data or []
+    except Exception:
+        return []
+
+
+def tests_between(academy_id, start_iso, end_iso, student_id=None):
+    if not supabase:
+        return []
+    try:
+        q = supabase.table("ops_tests").select("*").gte("day", start_iso).lte("day", end_iso)
+        if student_id:
+            q = q.eq("student_id", student_id)
+        return _acad(q, academy_id).execute().data or []
+    except Exception:
+        return []
+
+
+def start_test(academy_id, student_id, day_iso, title, by):
+    try:
+        supabase.table("ops_tests").insert({
+            "academy_id": academy_id, "student_id": student_id, "day": day_iso, "title": title,
+            "status": "testing", "created_by": by, "started_at": _now(), "updated_at": _now(),
+        }).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 테스트 시작 실패: {e!r}")
+        return False
+
+
+def update_test(test_id, **fields):
+    try:
+        supabase.table("ops_tests").update({**fields, "updated_at": _now()}).eq("id", test_id).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 테스트 저장 실패: {e!r}")
+        return False
+
+
+# ---------- 메모 ----------
+def add_memo(academy_id, student_id, day_iso, text, by):
+    if not supabase or not str(text).strip():
+        return False
+    try:
+        supabase.table("ops_memos").insert({
+            "academy_id": academy_id, "student_id": student_id, "day": day_iso,
+            "text": str(text).strip(), "author": by,
+        }).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 메모 저장 실패: {e!r}")
+        return False
+
+
+def memos_between(academy_id, start_iso, end_iso, student_id):
+    if not supabase:
+        return []
+    try:
+        q = supabase.table("ops_memos").select("*").eq("student_id", student_id) \
+            .gte("day", start_iso).lte("day", end_iso)
+        return _acad(q, academy_id).order("created_at").execute().data or []
+    except Exception:
+        return []
