@@ -278,6 +278,10 @@ def inject_custom_css():
        ✍️ 아이패드 판서/노트 감성 - AI 답변 박스
        (질문 클리닉 말풍선 + 개념 PASS 피드백 공통 적용)
        ========================================== */
+    .handwritten-note .wrong-red, .handwritten-note .wrong-red *, .handwritten-note span.wrong-red {
+        color: #C62828 !important;
+        font-weight: 800 !important;
+    }
     .handwritten-note {
         position: relative;
         background-color: #FDFBF7;
@@ -922,6 +926,8 @@ def render_handwritten_note(markdown_text):
     호출로 나누면 각 호출이 독립된 DOM 블록이 되어 하나의 박스로 묶이지 않는다.
     태그 바로 안쪽에 빈 줄을 둬야 내부 텍스트가 LaTeX 수식을 포함해 마크다운으로 정상 처리된다.
     """
+    # [[ ]]로 감싼 문장 = 학생이 틀린/막힌 지점 → 진한 빨간 굵은 글씨
+    markdown_text = re.sub(r"\[\[(.+?)\]\]", r'<span class="wrong-red">\1</span>', markdown_text)
     st.markdown(f'<div class="handwritten-note">\n\n{markdown_text}\n\n</div>', unsafe_allow_html=True)
 
 

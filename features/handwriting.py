@@ -544,7 +544,9 @@ ANALYZE_AND_COACH_SYSTEM_PROMPT = (
     "학생이 고른 조합에서 '다른 보기'가 학생이 틀린 보기다.\n"
     "- 학생의 손글씨·그림에서 그 판단의 근거가 된 부분(식 한 줄, 그래프 개형, 표시)을 찾아 그게 왜 "
     "어긋났는지 짚어라. 근거를 안 썼으면 '근거가 없다'고 말하라.\n"
-    "- 정답, 고친 식, 최종 수치는 말하지 마라.\n\n"
+    "- 정답, 고친 식, 최종 수치는 말하지 마라.\n"
+    "- VERDICT와 WHERE에서 학생이 틀린 '핵심 단어·숫자·기호' 한두 개만 [[ ]]로 감싸라. 문장 전체를 감싸지 마라. "
+    "(예: '[[ㄴ]] 판단에서 틀렸어.', '[[x<3]] 쪽 곡선을 3사분면으로 그렸어.')\n\n"
     "★ [출력 형식 - 반드시 이 라벨 그대로, 다른 설명 없이]:\n"
     "VERDICT: (한 줄. 학생이 틀린 곳. 예: '고른 답 ①은 정답이 아니야. ㄴ 판단에서 틀렸어.' / "
     "'3번째 줄에서 틀렸어.' / 다 맞았으면 '다 맞았어!')\n"
@@ -555,6 +557,19 @@ ANALYZE_AND_COACH_SYSTEM_PROMPT = (
     "BEST_PATH: (선생님용 기록 - 정석 풀이 로드맵 1~2줄)\n"
     "수식은 인라인 $...$로 짧게만 쓸 것."
 )
+
+
+# 우선순위: 틀린 보기(ㄴ) > n번째 줄 > 소문항 (1) > 고른 번호 ① > 숫자
+_RED_FALLBACK = [re.compile(p) for p in (
+    r"(?<![가-힣])[ㄱㄴㄷㄹ](?![가-힣])", r"\d+\s*번째\s*줄", r"\(\d\)", r"[①②③④⑤]", r"\d+")]
+
+
+def auto_red(text):
+    """[[ ]] 표시가 없으면 '①, 3번째 줄, ㄴ, 숫자' 중 처음 나오는 것 하나만 빨간 글씨로."""
+    if not text or "[[" in text:
+        return text or ""
+    m = next((m for m in (p.search(text) for p in _RED_FALLBACK) if m), None)
+    return text if not m else f"{text[:m.start()]}[[{m.group(0)}]]{text[m.end():]}"
 
 
 def parse_coaching_response(raw_text):
@@ -597,7 +612,7 @@ def parse_coaching_response(raw_text):
     if short:  # 새 형식: 틀린 곳 → 이유 → 질문 하나
         parts = []
         if short.get("VERDICT"):
-            parts.append(f"**{short['VERDICT']}**")
+            parts.append(auto_red(short["VERDICT"]))  # 핵심 단어·숫자만 진한 빨간 글씨 (core/ui.py)
         if short.get("WHERE"):
             parts.append(short["WHERE"])
         if short.get("QUESTION"):
