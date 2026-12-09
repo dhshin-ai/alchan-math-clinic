@@ -58,7 +58,7 @@ from core.ui import inject_custom_css
 from features.clinic import render_mistake_review_tab, render_question_clinic_tab
 from features.my_page import render_my_page_tab
 from features.explain import render_explain_tab
-from features.teacher import render_teacher_dashboard
+from features.teacher import render_teacher_dashboard, render_teacher_gate
 
 # 🎨 학원이 나눠준 링크(?academy=코드)로 들어왔으면 그 학원 이름으로 화면을 보여준다.
 remember_academy_from_url()
@@ -166,7 +166,10 @@ if st.query_params.get("tab") in ("pass", "explain"):
     st.session_state.selected_mode = "🗣️ 설명"
     st.query_params.clear()
 
-if not st.session_state.teacher_mode:  # 선생님 대시보드에서는 학생용 환영 머리말을 숨긴다
+# 👩‍🏫 선생님·조교 전용 주소: ...streamlit.app/?t  (마이 → 선생님 모드 진입을 거치지 않고 바로 로그인 화면)
+STAFF_LINK = any(k in st.query_params for k in ("t", "teacher", "staff"))
+
+if not st.session_state.teacher_mode and not STAFF_LINK:  # 선생님 화면에서는 학생용 환영 머리말을 숨긴다
     st.markdown(
         f"""
         <header class="app-hero">
@@ -315,6 +318,10 @@ if _stored_logins is not None and not st.session_state.get("_remember_checked"):
 
 if st.session_state.teacher_mode:
     render_teacher_dashboard()
+    st.stop()
+
+if STAFF_LINK:  # 선생님·조교 주소로 들어왔는데 아직 로그인 전이면 로그인 화면만
+    render_teacher_gate()
     st.stop()
 
 # 🏫 로그인했는데 아직 학원이 정해지지 않은 학생은 학원 코드부터 받는다.
