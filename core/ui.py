@@ -709,6 +709,15 @@ def inject_custom_css():
         width: auto !important; height: auto !important; flex: none !important;
         margin-right: 0.65rem !important;
     }
+    /* 카드 모양 팝오버(눌러서 펼치는 카드): 글자는 왼쪽 꽉, 펼침 화살표는 동그라미 없이 오른쪽 끝 */
+    [class*="st-key-card_"] [data-testid="stPopoverButton"] > div > div:first-child { flex: 1 1 auto !important; display: flex !important; justify-content: flex-start !important; }
+    [class*="st-key-card_"] [data-testid="stPopoverButton"] > div > div:first-child > span {
+        display: flex !important; align-items: center !important; justify-content: flex-start !important; gap: 0.85rem !important; width: 100%;
+    }
+    [class*="st-key-card_"] [data-testid="stPopoverButton"] > div > div[aria-hidden="true"] [data-testid="stIconMaterial"] {
+        background: transparent !important; width: auto !important; height: auto !important;
+        color: var(--c-muted) !important; font-size: 1.25rem !important;
+    }
     [class*="st-key-card_"][class*="_on"] button { border: 2px solid var(--c-teal) !important; background: var(--c-teal-soft) !important; }
     [class*="st-key-card_"][class*="_on"] [data-testid="stIconMaterial"] { background: #FFFFFF !important; }
     [class*="st-key-card_tmenu"] button { min-height: 4.2rem !important; }

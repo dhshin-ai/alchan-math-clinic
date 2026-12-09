@@ -505,7 +505,7 @@ def render_teacher_dashboard():
         ("mission", "설명 미션", "오늘 미션 내기 · 반 현황", "record_voice_over"),
         ("records", "학생 기록", "이해도 지도 · 학부모 링크", "insights"),
         ("solutions", "해설·풀이 원칙", "단원별 원칙 · 자체 해설", "menu_book"),
-        ("ops", "1to7 운영", "현황판 · 대기열 · 리포트", "dashboard"),
+        ("ops", "1to7 운영", "기록 · 첨삭 대기 · 리포트", "dashboard"),
         ("settings", "설정", "학원 화면 · 계정 관리", "settings"),
     ]
     if st.session_state.get("teacher_menu") not in [m[0] for m in menu_cards]:

@@ -166,3 +166,42 @@ def memos_between(academy_id, start_iso, end_iso, student_id):
         return _acad(q, academy_id).order("created_at").execute().data or []
     except Exception:
         return []
+
+
+def add_test(academy_id, student_id, day_iso, title, score, wrong, teacher, status, by):
+    """기록 화면에서 바로 넣는 테스트 결과. status: 'review'(선생님 첨삭 필요) / 'done'."""
+    try:
+        supabase.table("ops_tests").insert({
+            "academy_id": academy_id, "student_id": student_id, "day": day_iso, "title": title,
+            "score": score, "wrong": wrong, "teacher": teacher, "status": status, "created_by": by,
+            "started_at": _now(), "updated_at": _now(),
+        }).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 테스트 기록 실패: {e!r}")
+        return False
+
+
+def tests_waiting(academy_id):
+    """날짜와 상관없이 아직 첨삭이 안 끝난 것 (오래 기다린 순)."""
+    if not supabase:
+        return []
+    try:
+        q = supabase.table("ops_tests").select("*").eq("status", "review")
+        return _acad(q, academy_id).order("updated_at").execute().data or []
+    except Exception:
+        return []
+
+
+def memos_on_day(academy_id, day_iso):
+    """{student_id: [memo, ...]} 그날 메모 한 번에."""
+    if not supabase:
+        return {}
+    try:
+        q = supabase.table("ops_memos").select("*").eq("day", day_iso)
+        out = {}
+        for m in _acad(q, academy_id).execute().data or []:
+            out.setdefault(m["student_id"], []).append(m)
+        return out
+    except Exception:
+        return {}
