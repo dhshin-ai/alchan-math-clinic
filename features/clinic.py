@@ -3,7 +3,7 @@
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
 from core.redpen import mark_instruction, prepare_photo, red_pen, strip_mark_lines
-from core.review_focus import render_wrong_part_picker, wrong_part_block
+from core.review_focus import wrong_part_block
 from PIL import Image
 from PIL import ImageOps
 from utils.concept_taxonomy import get_concept_taxonomy
@@ -144,7 +144,6 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 st.session_state.pop(f"{state_prefix}_ocr_edit_area", None)
                 st.rerun()
 
-            render_wrong_part_picker(state_prefix)
             if st.session_state.upload_mode != "pen":
                 st.caption("💡 tip: 연필선이 선명할수록, 그림자가 지지 않게 수직으로 찍을수록 AI가 더 정확하게 읽어요!")
 
