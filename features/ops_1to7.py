@@ -266,9 +266,16 @@ def _waiting(aid, students, waiting, today):
             if st.button("첨삭 끝", icon=":material/check:", type="primary", key=f"ops_rev_{t['id']}",
                          use_container_width=True):
                 update_test(t["id"], status="done")
-                add_memo(aid, t["student_id"], today, f"{t.get('title', '')} {t.get('score', '')}, "
-                                                      f"{t.get('wrong', '')}번 첨삭", _me())
+                add_memo(aid, t["student_id"], today, _review_memo(t), _me())
                 st.rerun()
+
+
+def _review_memo(t):
+    """'나머지정리 7/10 · 3, 7번 첨삭' (빈 값은 빼고 깔끔하게)."""
+    head = " ".join(x for x in [t.get("title") if t.get("title") != "테스트" else "", t.get("score")] if x)
+    wrong = (t.get("wrong") or "").strip()
+    tail = f"{wrong}번 첨삭" if wrong else "첨삭"
+    return f"{head} · {tail}" if head else tail
 
 
 def _wait_text(t):
@@ -321,9 +328,12 @@ def _report(aid, students, days, today):
     key = f"ops_rep_text_{sid}_{s_iso}"
     if st.button("학부모님께 보낼 글 만들기", icon=":material/edit_note:", type="primary",
                  use_container_width=True, key="ops_rep_make"):
+        st.session_state.pop("ops_report_note", None)
         st.session_state[key] = _make_report(by_id[sid], tiles, lines)
     if st.session_state.get(key):
         text = st.text_area("보낼 글 (고쳐도 돼요)", value=st.session_state[key], height=200, key=f"{key}_edit")
+        if st.session_state.get("ops_report_note"):
+            st.warning(st.session_state["ops_report_note"])
         st.caption("아래 칸 오른쪽 위 복사 버튼을 누르고 카톡에 붙여 넣으세요.")
         st.code(text, language=None, wrap_lines=True)
 
@@ -351,7 +361,14 @@ def _make_report(student, tiles, lines):
                 return f"{head}\n{body}\n{sign}"
         except Exception as e:
             print(f"[1to7] 리포트 글 생성 실패: {e!r}")
-    body = f"{student['name']} 학생 이번 주 기록이에요. {facts}.\n" + "\n".join(t for _, t, _ in lines)
+            st.session_state["ops_report_note"] = f"AI 글 만들기가 실패해서 기본 글로 만들었어요 ({type(e).__name__})."
+    else:
+        st.session_state["ops_report_note"] = "AI 키가 없어서 기본 글로 만들었어요. 이 앱의 Secrets에 ANTHROPIC_API_KEY를 넣어 주세요."
+    # 기본 글: 숫자는 있는 것만, 메모는 한 줄씩
+    nums = ", ".join(f"{k} {v}" for v, k in tiles if v not in ("-", "0건", "0일"))
+    body = f"{student['name']} 학생 이번 주 기록 보내드려요." + (f" ({nums})" if nums else "")
+    if lines:
+        body += "\n" + "\n".join(f"· {t}" for _, t, _ in lines)
     return f"{head}\n{body}\n{sign}"
 
 
