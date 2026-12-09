@@ -387,7 +387,7 @@ def _make_report(student, start, drows, trows, lines, tiles):
         try:
             client = anthropic.Anthropic(api_key=api_key)
             resp = client.messages.create(
-                model=MODEL_NAME, max_tokens=900,
+                model=MODEL_NAME, max_tokens=2000,
                 system=(
                     "너는 학원 수학 선생님이다. 학부모님께 카톡으로 보낼 주간 리포트 본문을 선생님 말투로 쓴다.\n"
                     "- 아래 '요일별 기록'에 있는 사실만 쓴다. 없는 일·숫자·과목·단원을 지어내지 마라.\n"
@@ -403,6 +403,10 @@ def _make_report(student, start, drows, trows, lines, tiles):
                     "요일별 기록:\n" + "\n".join(facts))}],
             )
             body = get_response_text(resp).strip()
+            if body and getattr(resp, "stop_reason", "") == "max_tokens":
+                # 글이 중간에 끊겼으면 마지막 완성된 문장까지만 쓴다
+                cut = max(body.rfind(x) for x in ("요.", "다.", "요!", "다!"))
+                body = body[: cut + 2] if cut > 0 else body
             if body:
                 return f"{head}\n{body}\n{sign}"
             st.session_state["ops_report_note"] = "AI가 빈 글을 돌려줘서 기본 글로 만들었어요. 한 번 더 눌러 보세요."
