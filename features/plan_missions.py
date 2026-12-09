@@ -15,7 +15,7 @@ import streamlit as st
 from core.academy import teacher_academy_id
 from core.branding import get_branding
 from core.config import KST, api_key
-from core.curriculum import SUBJECTS, guess_subject, topics
+from core.curriculum import SUBJECTS, grade_of, topics
 from core.explain_db import latest_mission_for_class, list_missions_for_date, save_mission
 from core.ui import show_friendly_error
 from features.explain import generate_explain_pack
@@ -80,8 +80,9 @@ def _from_paste(today):
         st.markdown("**반 이름 맞추기** · 학생 화면의 반 이름과 같아야 미션이 떠요")
         cols = st.columns(min(3, len(classes)))
         for i, cls in enumerate(classes):
-            opts = grades if cls in grades else [cls] + grades
-            proov = cols[i % len(cols)].selectbox(cls, opts, index=opts.index(cls), key=f"{STATE}_map_{cls}")
+            want = cls.replace("예비", "")  # 예비고1 → 고1 (문제집 학년)
+            opts = grades if want in grades else [want] + grades
+            proov = cols[i % len(cols)].selectbox(cls, opts, index=opts.index(want), key=f"{STATE}_map_{cls}")
             for r in week:
                 if r["class"] == cls:
                     r["class"] = proov
@@ -95,15 +96,19 @@ def _topic_label(t):
 
 
 def _from_picker(today):
+    # 과목(문제집)을 고르면 반은 그 문제집 학년으로 (공통수학1 → 고1, 중3-1 → 중3)
     grades = get_branding()["pass_grades"]
     c1, c2 = st.columns(2)
-    cls = c1.selectbox("반", grades, key=f"{STATE}_cls")
+    subject = c1.selectbox("과목 (문제집)", SUBJECTS, index=SUBJECTS.index("공통수학1"), key=f"{STATE}_subj")
+    g = grade_of(subject)
+    opts = grades if g in grades else [g] + grades
+    cls = c2.selectbox("반 (학생이 고른 학년)", opts, index=opts.index(g), key=f"{STATE}_cls_{subject}")
     last = latest_mission_for_class(teacher_academy_id(), cls)
     last_subject, last_topic = "", ""
     if last and "|" in str(last.get("problem_code") or ""):
         last_subject, last_topic = str(last["problem_code"]).split("|", 1)
-    subj_default = last_subject if last_subject in SUBJECTS else guess_subject(cls)
-    subject = c2.selectbox("과목", SUBJECTS, index=SUBJECTS.index(subj_default), key=f"{STATE}_subj_{cls}")
+    if last_subject != subject:
+        last, last_topic = None, ""
     items = topics(subject)
     labels = [_topic_label(t) for t in items]
 
