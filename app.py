@@ -50,7 +50,7 @@ if getattr(sys, "_alchan_code_version", None) not in (None, _code_version):
 sys._alchan_code_version = _code_version
 
 from core.config import KAKAO_CLIENT_ID, MODE_OPTIONS, get_today_kst_label, supabase
-from core.remember import STUDENT_SLOT, TEACHER_SLOT, forget_student, forget_teacher, remember_student, restore_teacher, student_from_token, sync_browser_store
+from core.remember import STUDENT_SLOT, TEACHER_SLOT, forget_student, forget_teacher, remember_student, restore_teacher, student_from_token, sync_browser_store, token_problem
 from core.academy import render_academy_join_gate
 from core.branding import get_branding, remember_academy_from_url, PRODUCT_NAME
 from core.data import STUDENT_SESSION_KEYS, exchange_kakao_code, load_student_data
@@ -297,12 +297,18 @@ if _stored_logins is not None and not st.session_state.get("_remember_checked"):
             _restored = True
         else:
             forget_teacher()
+    # 🔎 로그인이 왜 안 되살아났는지 로그인 화면에 작게 보여 주기 위한 기록
+    if _stored_logins.get("__error"):
+        st.session_state["_remember_diag"] = "브라우저가 저장을 막음"
+    elif not _stored_logins.get(STUDENT_SLOT):
+        st.session_state["_remember_diag"] = f"저장된 로그인 없음 (저장된 항목: {', '.join(sorted(_stored_logins)) or '없음'})"
     if not st.session_state.authenticated and _stored_logins.get(STUDENT_SLOT):
         _who = student_from_token(_stored_logins[STUDENT_SLOT])
         if _who:
             apply_student_login(*_who)
             _restored = True
         else:
+            st.session_state["_remember_diag"] = f"저장된 로그인 못 씀: {token_problem(_stored_logins[STUDENT_SLOT])}"
             forget_student()
     if _restored:
         st.rerun()

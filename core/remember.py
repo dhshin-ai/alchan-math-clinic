@@ -143,6 +143,21 @@ def restore_teacher(token):
     return True
 
 
+def token_problem(token):
+    """토큰을 못 쓰는 이유 (로그인 화면의 작은 확인 표시용). 쓸 수 있으면 ''."""
+    try:
+        raw, sig = str(token or "").split(".", 1)
+        good = _b64(hmac.new(_secret(), raw.encode("ascii"), hashlib.sha256).digest())
+        if not hmac.compare_digest(sig, good):
+            return "서명 불일치"
+        body = json.loads(_unb64(raw))
+        if int(body.get("exp", 0)) < time.time():
+            return "기간 만료"
+        return ""
+    except Exception:
+        return "형식 오류"
+
+
 def student_from_token(token):
     """(kakao_id, nickname) 또는 None."""
     body = read_token(token)
