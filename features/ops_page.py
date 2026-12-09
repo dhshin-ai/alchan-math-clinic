@@ -8,9 +8,9 @@
 """
 import streamlit as st
 
-from core.remember import TEACHER_SLOT, restore_teacher, sync_browser_store
+from core.remember import OPS_THEME_SLOT, TEACHER_SLOT, restore_teacher, sync_browser_store
 from core.teachers import logout_teacher
-from features.ops_1to7 import OPS_THEME, render_ops
+from features.ops_1to7 import OPS_CSS, THEMES, ops_theme_css, render_ops, theme_picker
 from features.teacher import render_teacher_login_form
 
 
@@ -20,13 +20,16 @@ def render_ops_app():
 
     # 로그인 유지 (PROOV와 같은 방식: 브라우저에 저장한 서명 토큰)
     stored = sync_browser_store()
+    if stored and stored.get(OPS_THEME_SLOT) in THEMES and "ops_theme" not in st.session_state:
+        st.session_state["ops_theme"] = stored[OPS_THEME_SLOT]
     if stored is not None and not st.session_state.get("_remember_checked"):
         st.session_state["_remember_checked"] = True
         if not st.session_state.teacher_mode and stored.get(TEACHER_SLOT) and restore_teacher(stored[TEACHER_SLOT]):
             st.rerun()
 
     if not st.session_state.teacher_mode:
-        st.markdown(OPS_THEME, unsafe_allow_html=True)
+        st.markdown(OPS_CSS + ops_theme_css(), unsafe_allow_html=True)
+        theme_picker()
         st.markdown(
             '<div class="page-head"><span class="page-head-icon">dashboard</span><div>'
             '<p class="page-head-title">알찬 1to7</p><p class="page-head-sub">선생님 · 조교 로그인</p></div></div>',
