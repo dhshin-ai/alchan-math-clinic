@@ -6,6 +6,7 @@
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
 """
+import html
 import re
 from datetime import datetime, timedelta, timezone
 
@@ -17,7 +18,7 @@ from core.branding import get_branding
 from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, day_rows, days_between, hide_student, list_students,
                          memos_between, memos_on_day, set_grade, tests_between, tests_waiting, update_test, upsert_day)
-from core.ui import get_response_text
+from core.ui import get_response_text, render_page_header
 
 TABS = ["기록", "첨삭 대기", "리포트", "명단"]
 WEEK = "월화수목금토일"
@@ -45,35 +46,30 @@ def _pct(score):
     return round(float(m.group(1)) / float(m.group(2)) * 100) if m and float(m.group(2)) else None
 
 
-def _header(students, days, waiting):
-    recorded = sum(1 for s in students if days.get(s["id"]))
-    tiles = [(len(students), "1to7 학생"), (recorded, "오늘 기록"), (len(waiting), "첨삭 대기")]
-    now = datetime.now(KST)
-    cells = "".join(
-        f'<div class="ops-tile{" hot" if i == 2 and n else ""}"><b>{n}</b><span>{label}</span></div>'
-        for i, (n, label) in enumerate(tiles))
-    st.markdown(
-        f'<div class="ops-band"><div class="ops-top"><div><small>{now.month}월 {now.day}일 ({WEEK[now.weekday()]})'
-        f'</small><h2>{get_branding()["academy_name"]} 1to7</h2></div><em>{_me()}</em></div>'
-        f'<div class="ops-tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">{cells}</div></div>',
-        unsafe_allow_html=True)
+def _stats(items):
+    """앱 공통 카드 느낌의 숫자 칸 (흰 카드 · 얇은 테두리 · 청록 숫자)."""
+    cells = "".join(f'<div class="ops-stat{" hot" if hot else ""}"><b>{html.escape(str(v))}</b>'
+                    f'<span>{html.escape(k)}</span></div>' for v, k, hot in items)
+    st.markdown(f'<div class="ops-stats" style="grid-template-columns:repeat({len(items)},minmax(0,1fr))">'
+                f'{cells}</div>', unsafe_allow_html=True)
 
 
 OPS_CSS = """
 <style>
-.ops-band{background:#1B2A6E;color:#fff;border-radius:16px;padding:16px 16px 14px;margin-bottom:10px}
-.ops-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
-.ops-top small{color:#C9D2F0;font-size:12px}
-.ops-top h2{margin:0;font-size:22px;font-weight:900;color:#fff !important;padding:0}
-.ops-top em{font-style:normal;font-size:12px;font-weight:700;background:rgba(255,255,255,.14);padding:5px 11px;border-radius:999px}
-.ops-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.ops-tile{background:rgba(255,255,255,.1);border-radius:12px;padding:8px 4px;display:flex;flex-direction:column;align-items:center}
-.ops-tile b{font-size:21px;font-weight:900;line-height:1.2}
-.ops-tile span{font-size:11px;color:#C9D2F0}
-.ops-tile.hot{background:#fff;color:#B42318}.ops-tile.hot span{color:#B42318;font-weight:700}
-[class*="st-key-ops_row_"] button{justify-content:flex-start;text-align:left;min-height:52px}
+.ops-stats{display:grid;gap:0.5rem;margin:0.2rem 0 0.9rem}
+.ops-stat{background:#FFFFFF;border:1px solid var(--c-line);border-radius:16px;padding:0.7rem 0.3rem;
+  display:flex;flex-direction:column;align-items:center;gap:0.1rem}
+.ops-stat b{font-size:1.4rem;font-weight:900;color:var(--c-teal-dark);line-height:1.2}
+.ops-stat span{font-size:0.78rem;color:var(--c-muted)}
+.ops-stat.hot{border-color:var(--c-amber);background:var(--c-amber-soft)}
+.ops-stat.hot b{color:var(--c-amber-ink)}
+[class*="st-key-card_opsnav"] button{min-height:3.6rem !important}
 </style>
 """
+
+
+NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
+       ("리포트", "forum", "학부모 카톡 글"), ("명단", "groups", "")]
 
 
 def render_ops():
@@ -83,9 +79,25 @@ def render_ops():
     today = _today().isoformat()
     days = day_rows(aid, today)
     waiting = [t for t in tests_waiting(aid) if t.get("student_id") in {s["id"] for s in students}]
-    _header(students, days, waiting)
-    tab = st.segmented_control("1to7 메뉴", TABS, default="기록" if students else "명단", key="ops_tab",
-                               label_visibility="collapsed") or "기록"
+    now = datetime.now(KST)
+    render_page_header("dashboard", "1to7 운영", f"{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {_me()}")
+    recorded = sum(1 for s in students if days.get(s["id"]))
+    _stats([(len(students), "1to7 학생", False), (recorded, "오늘 기록", False),
+            (len(waiting), "첨삭 대기", bool(waiting))])
+
+    if "ops_tab" not in st.session_state:
+        st.session_state["ops_tab"] = "기록" if students else "명단"
+    tab = st.session_state["ops_tab"]
+    subs = {"첨삭 대기": f"{len(waiting)}건 기다리는 중" if waiting else "기다리는 것 없음",
+            "명단": f"{len(students)}명"}
+    grid = st.columns(2) + st.columns(2)
+    for col, (name, icon, sub) in zip(grid, NAV):
+        on = "_on" if name == tab else ""
+        if col.button(f"**{name}**  \n{sub or subs.get(name, '')}", icon=f":material/{icon}:",
+                      key=f"card_opsnav_{NAV.index((name, icon, sub))}{on}", use_container_width=True):
+            st.session_state["ops_tab"] = name
+            st.rerun()
+
     if not students and tab != "명단":
         st.info("먼저 '명단'에서 1to7 학생을 등록해 주세요.")
         return
@@ -123,9 +135,10 @@ def _record(aid, students, days, today):
         if pick == "오늘 아직" and (d or t_today):
             continue
         summ = _summary(d, t_today, m_today)
-        label = (f":material/check_circle: **{s['name']}** {s.get('grade', '')}  :gray[{summ}]" if summ
-                 else f":material/radio_button_unchecked: **{s['name']}** {s.get('grade', '')}  :gray[오늘 기록 없음]")
-        with st.popover(label, use_container_width=True, key=f"ops_row_{s['id']}"):
+        done = bool(summ)
+        with st.popover(f"**{s['name']}** {s.get('grade', '')}  \n{summ if done else '오늘 기록 없음'}",
+                        icon=":material/task_alt:" if done else ":material/pending:", use_container_width=True,
+                        key=f"card_opsrow_{s['id']}{'' if done else '_amber'}"):
             hist = []
             for r in sorted((r for r in week_days if r["student_id"] == s["id"] and r.get("planner_done")),
                             key=lambda r: r["day"]):
@@ -206,9 +219,7 @@ def _report(aid, students, days, today):
     reviewed = sum(1 for t in trows if t.get("status") == "done" and t.get("wrong"))
     tiles = [(f"{attend}일", "출석"), (f"{round(sum(rates) / len(rates))}%" if rates else "-", "플래너"),
              (f"{round(sum(pcts) / len(pcts))}점" if pcts else "-", f"테스트 {len(trows)}회"), (f"{reviewed}건", "첨삭")]
-    st.markdown('<div class="ops-tiles" style="margin-bottom:10px">' + "".join(
-        f'<div class="ops-tile" style="background:#fff;color:#14172B;border:1px solid #E3E5EE"><b>{v}</b>'
-        f'<span style="color:#6B7088">{k}</span></div>' for v, k in tiles) + "</div>", unsafe_allow_html=True)
+    _stats([(v, k, False) for v, k in tiles])
 
     lines = []
     for r in drows:
@@ -297,8 +308,8 @@ def _roster(aid, students, days, today):
         if not group:
             continue
         names = {x["id"]: x["name"] for x in group}
-        with st.popover(f"**{g}** {len(group)}명 · {' '.join(names.values())}", use_container_width=True,
-                        key=f"ops_row_grade_{g}"):
+        with st.popover(f"**{g}** {len(group)}명  \n{' '.join(names.values())}", icon=":material/groups:",
+                        use_container_width=True, key=f"card_opsgrade_{g}_alt"):
             picked = st.pills("이름을 눌러 고르세요 (여러 명 가능)", list(names), format_func=names.get,
                               selection_mode="multi", key=f"ops_pick_{g}") or []
             to = st.pills("옮길 학년", [x for x in GRADES if x != g], key=f"ops_move_{g}")
