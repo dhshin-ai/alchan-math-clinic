@@ -597,9 +597,9 @@ def parse_coaching_response(raw_text):
     if short:  # 새 형식: 틀린 곳 → 이유 → 질문 하나
         parts = []
         if short.get("VERDICT"):
-            parts.append(f"**{short['VERDICT']}**")
+            parts.append(f"[[{short['VERDICT']}]]")  # 진한 빨간 글씨 (core/ui.py)
         if short.get("WHERE"):
-            parts.append(short["WHERE"])
+            parts.append(f"[[{short['WHERE']}]]")
         if short.get("QUESTION"):
             parts.append(f"👉 {short['QUESTION']}")
         coaching = "\n\n".join(parts)

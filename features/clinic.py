@@ -36,6 +36,8 @@ def load_system_prompt(student_grade, review=False):
         # 직접 고른 값이 아니라 기본값(공통수학1)일 수도 있다 - "선택"이라고 단정하지
         # 않는 문구로 둔다.
         f"★ [현재 설정된 과목: {student_grade} (학생이 직접 고르지 않았을 수도 있음)]\n"
+        "★ [빨간 글씨 표시]: 학생이 틀렸거나 막힌 지점을 짚는 핵심 문장 1~2개는 [[ ]]로 감싸라. "
+        "(예: '[[2번째 줄에서 $-b'$의 부호를 안 바꿨어.]]') 한 문장 안에서 열고 닫고, 수식 블록($$)은 감싸지 마라.\n\n"
         "★ [🚨 1문 1답 인터랙티브 필수 수칙]:\n"
         "- 전체 단계를 한 번에 출력하지 말고, 출제 유형을 밝힌 후 오직 지금 풀어야 할 '첫 번째 질문(1단계)' 단 하나만 던지고 즉시 말을 마쳐라.\n\n"
         "★ [🚨 수식 서식 절대 규칙 - 한 줄로 뭉개서 쓰지 마라]:\n"
@@ -328,7 +330,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     if not parsed_ok:
                         bot_reply = diagnosis or "(빈 응답)"
                     else:
-                        bot_reply = f"🔍 **진단 결과:** {diagnosis}"
+                        bot_reply = f"🔍 **진단 결과:** [[{diagnosis}]]" if "\n" not in diagnosis else f"🔍 **진단 결과:** {diagnosis}"
                         if hint:
                             bot_reply += f"\n\n💡 **{get_branding()['tutor_name']}의 역질문 힌트:** {hint}"
                     log_label = "풀이 검토 사진 제출(DB 대조)"
@@ -569,7 +571,7 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 if not parsed_ok:
                     feedback_text = diagnosis or "(빈 응답)"
                 else:
-                    feedback_text = f"🔍 **진단 결과:** {diagnosis}"
+                    feedback_text = f"🔍 **진단 결과:** [[{diagnosis}]]" if "\n" not in diagnosis else f"🔍 **진단 결과:** {diagnosis}"
                     if hint:
                         feedback_text += f"\n\n💡 **{get_branding()['tutor_name']}의 역질문 힌트:** {hint}"
                 bot_reply = f"📝 **판독된 풀이 과정**\n\n{edited_text}\n\n---\n\n{feedback_text}"
