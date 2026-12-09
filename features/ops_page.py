@@ -27,10 +27,10 @@ def render_ops_app():
 
     if not st.session_state.teacher_mode:
         st.markdown(OPS_THEME, unsafe_allow_html=True)
-        with st.container(key="opsband"):
-            st.markdown('<p class="ops-title">알찬 1to7</p><p class="ops-sub">선생님 · 조교 로그인</p>'
-                        '<div style="height:1.4rem"></div>', unsafe_allow_html=True)
-        st.write("")
+        st.markdown(
+            '<div class="page-head"><span class="page-head-icon">dashboard</span><div>'
+            '<p class="page-head-title">알찬 1to7</p><p class="page-head-sub">선생님 · 조교 로그인</p></div></div>',
+            unsafe_allow_html=True)
         with st.container(border=True):
             render_teacher_login_form()
         st.caption("홈 화면에 추가해 두면 앱처럼 열려요. 한 번 로그인하면 이 기기에서는 유지돼요.")
