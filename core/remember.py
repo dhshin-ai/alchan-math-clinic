@@ -21,6 +21,7 @@ from core.config import TEACHER_DASHBOARD_PASSWORD, supabase
 from utils.session_store import session_store
 
 STUDENT_SLOT, TEACHER_SLOT = "student", "teacher"
+OPS_THEME_SLOT = "ops_theme"
 STUDENT_DAYS, TEACHER_DAYS = 60, 30
 
 
@@ -91,6 +92,11 @@ def remember_teacher():
     else:
         return
     _queue(TEACHER_SLOT, make_token(payload, TEACHER_DAYS))
+
+
+def remember_ops_theme(name):
+    """1to7 화면 색(블루/화이트)을 이 기기에 기억."""
+    _queue(OPS_THEME_SLOT, name)
 
 
 def forget_student():

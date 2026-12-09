@@ -68,12 +68,14 @@ OPS_CSS = """
 .ops-stat.hot{border-color:var(--c-amber);background:var(--c-amber-soft)}
 .ops-stat.hot b{color:var(--c-amber-ink)}
 [class*="st-key-card_opsnav"] button{min-height:3.6rem !important}
+[class*="st-key-ops_theme_pick"]{align-items:flex-end;margin-bottom:-0.4rem}
+[class*="st-key-ops_theme_pick"] [data-testid="stButtonGroup"]{justify-content:flex-end}
 </style>
 """
 
 # 1to7 색: 화면 구성은 그대로, 진도표 메이커 블루 테마처럼 짙은 파란 바탕 + 흰 글씨,
 # 판·고른 칸은 흰색 대신 연한 파랑으로 톤을 맞춤 (글꼴도 진도표와 같은 IBM Plex Sans KR)
-OPS_THEME = """
+OPS_BLUE = """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap');
 :root{--ops-bg:#18256E;--ops-soft:#E6ECFD;--ops-soft2:#D3DDFB;--ops-ink:#121A4A;--ops-mut:#4A5480;
@@ -107,6 +109,8 @@ body *:not(.page-head-icon):not(.info-card-icon):not([data-testid*="Icon"]):not(
 .stApp [data-testid^="stBaseButton-secondary"],.stApp button[data-variant]{background:rgba(255,255,255,.08) !important;border:1px solid rgba(255,255,255,.28) !important}
 .stApp button[data-variant][data-selected="true"],.stApp [data-testid^="stBaseButton-primary"]{background:var(--ops-soft) !important;border-color:var(--ops-soft) !important}
 .stApp button[data-variant][data-selected="true"] *,.stApp [data-testid^="stBaseButton-primary"] *{color:var(--ops-ink) !important}
+/* 바탕 위 입력 칸(리포트 학생·주 고르기, 로그인)도 연한 파랑 */
+.stApp [data-testid*="RootElement"],.stApp [data-testid="stSelectbox"] > div > div,.stApp [data-testid="stDateInputField"]{background:var(--ops-soft) !important;border-color:var(--ops-soft) !important}
 /* 연한 파랑 판(펼침·팝업·알림·명단 입력·첨삭 카드): 남색 글씨 */
 [data-testid="stExpander"] details,[data-testid="stPopoverBody"],[class*="st-key-ops_surface"],.stApp [data-testid="stAlert"] > div{background:var(--ops-soft) !important;border:0 !important}
 [data-testid="stExpander"] p,[data-testid="stPopoverBody"] p,[data-testid="stAlert"] p,[class*="st-key-ops_surface"] p,[data-testid="stExpander"] label,[data-testid="stPopoverBody"] label,[data-testid="stAlert"] label,[class*="st-key-ops_surface"] label,[data-testid="stExpander"] span,[data-testid="stPopoverBody"] span,[data-testid="stAlert"] span,[class*="st-key-ops_surface"] span,[data-testid="stExpander"] li,[data-testid="stPopoverBody"] li,[data-testid="stAlert"] li,[class*="st-key-ops_surface"] li,[data-testid="stExpander"] strong,[data-testid="stPopoverBody"] strong,[data-testid="stAlert"] strong,[class*="st-key-ops_surface"] strong,[data-testid="stExpander"] [data-testid="stCaptionContainer"],[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"],[data-testid="stAlert"] [data-testid="stCaptionContainer"],[class*="st-key-ops_surface"] [data-testid="stCaptionContainer"]{color:var(--ops-ink) !important}
@@ -114,15 +118,46 @@ body *:not(.page-head-icon):not(.info-card-icon):not([data-testid*="Icon"]):not(
 [data-testid="stExpander"] [data-testid^="stBaseButton-secondary"],[data-testid="stPopoverBody"] [data-testid^="stBaseButton-secondary"],[data-testid="stAlert"] [data-testid^="stBaseButton-secondary"],[class*="st-key-ops_surface"] [data-testid^="stBaseButton-secondary"],[data-testid="stExpander"] button[data-variant],[data-testid="stPopoverBody"] button[data-variant],[data-testid="stAlert"] button[data-variant],[class*="st-key-ops_surface"] button[data-variant]{background:#F7F9FF !important;border:1px solid #C5D1F5 !important}
 [data-testid="stExpander"] [data-testid^="stBaseButton-primary"],[data-testid="stPopoverBody"] [data-testid^="stBaseButton-primary"],[data-testid="stAlert"] [data-testid^="stBaseButton-primary"],[class*="st-key-ops_surface"] [data-testid^="stBaseButton-primary"],[data-testid="stExpander"] button[data-variant][data-selected="true"],[data-testid="stPopoverBody"] button[data-variant][data-selected="true"],[data-testid="stAlert"] button[data-variant][data-selected="true"],[class*="st-key-ops_surface"] button[data-variant][data-selected="true"]{background:var(--ops-blue) !important;border-color:var(--ops-blue) !important}
 [data-testid="stExpander"] [data-testid^="stBaseButton-primary"] *,[data-testid="stPopoverBody"] [data-testid^="stBaseButton-primary"] *,[data-testid="stAlert"] [data-testid^="stBaseButton-primary"] *,[class*="st-key-ops_surface"] [data-testid^="stBaseButton-primary"] *,[data-testid="stExpander"] button[data-variant][data-selected="true"] *,[data-testid="stPopoverBody"] button[data-variant][data-selected="true"] *,[data-testid="stAlert"] button[data-variant][data-selected="true"] *,[class*="st-key-ops_surface"] button[data-variant][data-selected="true"] *{color:#FFFFFF !important}
-[data-testid="stExpander"] [data-testid*="RootElement"],[data-testid="stPopoverBody"] [data-testid*="RootElement"],[data-testid="stAlert"] [data-testid*="RootElement"],[class*="st-key-ops_surface"] [data-testid*="RootElement"],[data-testid="stExpander"] [data-testid="stSelectbox"] > div > div,[data-testid="stPopoverBody"] [data-testid="stSelectbox"] > div > div,[data-testid="stAlert"] [data-testid="stSelectbox"] > div > div,[class*="st-key-ops_surface"] [data-testid="stSelectbox"] > div > div,[data-testid="stExpander"] [data-testid="stDateInputField"],[data-testid="stPopoverBody"] [data-testid="stDateInputField"],[data-testid="stAlert"] [data-testid="stDateInputField"],[class*="st-key-ops_surface"] [data-testid="stDateInputField"]{background:#F7F9FF !important;border-color:#C5D1F5 !important}
+[data-testid="stExpander"] [data-testid*="RootElement"],[data-testid="stPopoverBody"] [data-testid*="RootElement"],[data-testid="stAlert"] [data-testid*="RootElement"],[class*="st-key-ops_surface"] [data-testid*="RootElement"],[data-testid="stExpander"] [data-testid="stSelectbox"] > div > div,[data-testid="stPopoverBody"] [data-testid="stSelectbox"] > div > div,[data-testid="stAlert"] [data-testid="stSelectbox"] > div > div,[class*="st-key-ops_surface"] [data-testid="stSelectbox"] > div > div,[data-testid="stExpander"] [data-testid="stDateInputField"],[data-testid="stPopoverBody"] [data-testid="stDateInputField"],[data-testid="stAlert"] [data-testid="stDateInputField"],[class*="st-key-ops_surface"] [data-testid="stDateInputField"]{background:#F7F9FF !important;border:1px solid #C5D1F5 !important}
 [data-testid="stExpander"] [data-testid="stIconMaterial"],[class*="st-key-ops_surface"] [data-testid="stIconMaterial"]{color:var(--ops-blue) !important}
-/* 바탕 위 입력 칸(리포트 학생·주 고르기, 로그인)도 연한 파랑 */
-.stApp [data-testid*="RootElement"],.stApp [data-testid="stSelectbox"] > div > div,.stApp [data-testid="stDateInputField"]{background:var(--ops-soft) !important;border-color:var(--ops-soft) !important}
 .stApp input,.stApp textarea{color:var(--ops-ink) !important;-webkit-text-fill-color:var(--ops-ink)}
 .stApp input::placeholder,.stApp textarea::placeholder{color:#6B76A8 !important;-webkit-text-fill-color:#6B76A8}
 span.ops-red,.stApp span.ops-red{color:var(--ops-coral) !important;font-weight:700}
 </style>
 """
+
+# 화이트 모드: 원래 흰 화면 그대로, 포인트 색만 진도표 메이커 코발트 + 같은 글꼴
+OPS_WHITE = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap');
+:root{--c-teal:#2346D8;--c-teal-dark:#1A36B0;--c-teal-soft:#E8EDFC;--c-navy:#2346D8}
+body *:not(.page-head-icon):not(.info-card-icon):not([data-testid*="Icon"]):not([data-testid*="icon"]):not([class*="material"]):not([class*="Icon"]){font-family:"IBM Plex Sans KR",system-ui,sans-serif !important}
+button[data-variant][data-selected="true"]{background:#E8EDFC !important;border-color:#2346D8 !important}
+button[data-variant][data-selected="true"] *{color:#2346D8 !important}
+.ops-stat.hot{border-color:#2346D8 !important;background:#E8EDFC !important}
+.ops-stat.hot b{color:#2346D8 !important}
+[class*="st-key-card_"][class*="_amber"] [data-testid="stIconMaterial"]{background:#E8EDFC !important;color:#2346D8 !important}
+span.ops-red{color:#D92D20 !important;font-weight:700}
+</style>
+"""
+THEMES = {"블루": OPS_BLUE, "화이트": OPS_WHITE}
+
+
+def ops_theme_css():
+    return THEMES.get(st.session_state.get("ops_theme"), OPS_BLUE)
+
+
+def theme_picker():
+    """진도표 메이커처럼 블루 / 화이트 고르기 (이 기기에 기억)."""
+    from core.remember import remember_ops_theme
+    cur = st.session_state.get("ops_theme") if st.session_state.get("ops_theme") in THEMES else "블루"
+    with st.container(key="ops_theme_pick"):
+        pick = st.segmented_control("화면 색", list(THEMES), default=cur, key=f"ops_theme_seg_{cur}",
+                                    label_visibility="collapsed")
+    if pick and pick != cur:
+        st.session_state["ops_theme"] = pick
+        remember_ops_theme(pick)
+        st.rerun()
 
 
 NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
@@ -131,7 +166,8 @@ NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대
 
 def render_ops():
     aid = teacher_academy_id()
-    st.markdown(OPS_CSS + OPS_THEME, unsafe_allow_html=True)
+    st.markdown(OPS_CSS + ops_theme_css(), unsafe_allow_html=True)
+    theme_picker()
     students = list_students(aid)
     today = _today().isoformat()
     days = day_rows(aid, today)
