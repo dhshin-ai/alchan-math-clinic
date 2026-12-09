@@ -70,12 +70,50 @@ OPS_CSS = """
 </style>
 """
 
-# 1to7 색: 디자인은 그대로, 청록 대신 진도표 메이커의 짙은 코발트 파랑
+# 1to7 색: 디자인은 그대로, 진도표 메이커 블루 테마(#18256E 바탕) + 흰 글씨 (글꼴도 진도표와 같은 IBM Plex Sans KR)
 OPS_THEME = """
 <style>
-:root{--c-teal:#2346D8;--c-teal-dark:#1A36B0;--c-teal-soft:#E8EDFC;--c-navy:#2346D8}
-button[data-variant][data-selected="true"]{background:#E8EDFC !important;border-color:#2346D8 !important}
-button[data-variant][data-selected="true"] *{color:#2346D8 !important}
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap');
+:root{--c-teal:#2346D8;--c-teal-dark:#1A36B0;--c-teal-soft:#E8EDFC;--c-navy:#2346D8;--ops-blue:#2346D8;--ops-bg:#18256E;--ops-ink:#121726;--ops-hl:#FFF3A8}
+body *:not(.page-head-icon):not(.info-card-icon):not([data-testid*="Icon"]):not([data-testid*="icon"]):not([class*="material"]):not([class*="Icon"]){font-family:"IBM Plex Sans KR",system-ui,sans-serif !important}
+.stApp,header[data-testid="stHeader"]{background:var(--ops-bg) !important}
+/* 파란 바탕 위 글씨는 흰색 */
+.stApp p,.stApp label,.stApp span,.stApp li,.stApp h1,.stApp h2,.stApp h3,.stApp h4,.stApp small,
+.stApp [data-testid="stCaptionContainer"],.stApp .page-head-title,.stApp .page-head-sub{color:#FFFFFF !important}
+.stApp .page-head-sub,.stApp [data-testid="stCaptionContainer"] *{opacity:.9}
+.stApp .page-head-icon{background:#FFFFFF !important;color:var(--ops-blue) !important}
+/* 숫자 칸: 반투명 흰 칸, 확인할 것은 노란 형광펜 */
+.stApp .ops-stat{background:rgba(255,255,255,.14) !important;border:0 !important}
+.stApp .ops-stat b{color:#FFFFFF !important}
+.stApp .ops-stat span{color:#FFFFFF !important;opacity:.85}
+.stApp .ops-stat.hot{background:var(--ops-hl) !important}
+.stApp .ops-stat.hot b,.stApp .ops-stat.hot span{color:var(--ops-ink) !important;opacity:1}
+/* 카드(메뉴·학생): 반투명 흰 카드 + 흰 아이콘 동그라미, 고른 메뉴는 흰 카드 */
+.stApp [class*="st-key-card_"] button{background:rgba(255,255,255,.12) !important;border:1px solid rgba(255,255,255,.28) !important}
+.stApp [class*="st-key-card_"] button:hover{border-color:#FFFFFF !important}
+.stApp [class*="st-key-card_"] p,.stApp [class*="st-key-card_"] p strong{color:#FFFFFF !important}
+.stApp [class*="st-key-card_"] [data-testid="stIconMaterial"]{background:#FFFFFF !important;color:var(--ops-blue) !important}
+.stApp [class*="st-key-card_"][class*="_amber"] [data-testid="stIconMaterial"]{background:var(--ops-hl) !important;color:var(--ops-ink) !important}
+.stApp [class*="st-key-card_"] [data-testid="stPopoverButton"] > div > div[aria-hidden="true"] [data-testid="stIconMaterial"]{background:transparent !important;color:#FFFFFF !important}
+.stApp [class*="st-key-card_"][class*="_on"] button{background:#FFFFFF !important;border:0 !important}
+.stApp [class*="st-key-card_"][class*="_on"] p,.stApp [class*="st-key-card_"][class*="_on"] p strong{color:var(--ops-ink) !important}
+.stApp [class*="st-key-card_"][class*="_on"] [data-testid="stIconMaterial"]{background:#E8EDFC !important}
+/* 파란 바탕 위 보조 버튼·알약 */
+.stApp [data-testid^="stBaseButton-secondary"],.stApp button[data-variant]{background:rgba(255,255,255,.12) !important;border:1px solid rgba(255,255,255,.35) !important}
+.stApp button[data-variant][data-selected="true"]{background:#FFFFFF !important;border-color:#FFFFFF !important}
+.stApp button[data-variant][data-selected="true"] *{color:var(--ops-blue) !important}
+.stApp [data-testid^="stBaseButton-primary"]{background:#FFFFFF !important}
+.stApp [data-testid^="stBaseButton-primary"] *{color:var(--ops-blue) !important}
+/* 흰 판(펼침·팝업·입력 묶음·알림) 안은 원래대로 남색 글씨 */
+[data-testid="stExpander"] details,[data-testid="stPopoverBody"],[class*="st-key-ops_surface"]{background:#FFFFFF !important;border:0 !important}
+[data-testid="stExpander"] p,[data-testid="stPopoverBody"] p,[data-testid="stForm"] p,[data-testid="stAlert"] p,[class*="st-key-ops_surface"] p,[data-testid="stExpander"] label,[data-testid="stPopoverBody"] label,[data-testid="stForm"] label,[data-testid="stAlert"] label,[class*="st-key-ops_surface"] label,[data-testid="stExpander"] span,[data-testid="stPopoverBody"] span,[data-testid="stForm"] span,[data-testid="stAlert"] span,[class*="st-key-ops_surface"] span,[data-testid="stExpander"] li,[data-testid="stPopoverBody"] li,[data-testid="stForm"] li,[data-testid="stAlert"] li,[class*="st-key-ops_surface"] li,[data-testid="stExpander"] strong,[data-testid="stPopoverBody"] strong,[data-testid="stForm"] strong,[data-testid="stAlert"] strong,[class*="st-key-ops_surface"] strong,[data-testid="stExpander"] [data-testid="stCaptionContainer"],[data-testid="stPopoverBody"] [data-testid="stCaptionContainer"],[data-testid="stForm"] [data-testid="stCaptionContainer"],[data-testid="stAlert"] [data-testid="stCaptionContainer"],[class*="st-key-ops_surface"] [data-testid="stCaptionContainer"]{color:var(--ops-ink) !important}
+[data-testid="stExpander"] [data-testid^="stBaseButton-secondary"],[data-testid="stPopoverBody"] [data-testid^="stBaseButton-secondary"],[data-testid="stForm"] [data-testid^="stBaseButton-secondary"],[data-testid="stAlert"] [data-testid^="stBaseButton-secondary"],[class*="st-key-ops_surface"] [data-testid^="stBaseButton-secondary"],[data-testid="stExpander"] button[data-variant],[data-testid="stPopoverBody"] button[data-variant],[data-testid="stForm"] button[data-variant],[data-testid="stAlert"] button[data-variant],[class*="st-key-ops_surface"] button[data-variant]{background:#FFFFFF !important;border:1px solid #D1D5DB !important}
+[data-testid="stExpander"] [data-testid^="stBaseButton-primary"],[data-testid="stPopoverBody"] [data-testid^="stBaseButton-primary"],[data-testid="stForm"] [data-testid^="stBaseButton-primary"],[data-testid="stAlert"] [data-testid^="stBaseButton-primary"],[class*="st-key-ops_surface"] [data-testid^="stBaseButton-primary"],[data-testid="stExpander"] button[data-variant][data-selected="true"],[data-testid="stPopoverBody"] button[data-variant][data-selected="true"],[data-testid="stForm"] button[data-variant][data-selected="true"],[data-testid="stAlert"] button[data-variant][data-selected="true"],[class*="st-key-ops_surface"] button[data-variant][data-selected="true"]{background:var(--ops-blue) !important;border-color:var(--ops-blue) !important}
+[data-testid="stExpander"] [data-testid^="stBaseButton-primary"] *,[data-testid="stPopoverBody"] [data-testid^="stBaseButton-primary"] *,[data-testid="stForm"] [data-testid^="stBaseButton-primary"] *,[data-testid="stAlert"] [data-testid^="stBaseButton-primary"] *,[class*="st-key-ops_surface"] [data-testid^="stBaseButton-primary"] *,[data-testid="stExpander"] button[data-variant][data-selected="true"] *,[data-testid="stPopoverBody"] button[data-variant][data-selected="true"] *,[data-testid="stForm"] button[data-variant][data-selected="true"] *,[data-testid="stAlert"] button[data-variant][data-selected="true"] *,[class*="st-key-ops_surface"] button[data-variant][data-selected="true"] *{color:#FFFFFF !important}
+[data-testid="stExpander"] [data-testid="stIconMaterial"],[class*="st-key-ops_surface"] [data-testid="stIconMaterial"]{color:var(--ops-blue) !important}
+.stApp [class*="st-key-ops_surface"] span.ops-red,span.ops-red{color:#D92D20 !important;font-weight:700}
+.stApp [data-testid="stAlert"]{background:#FFFFFF !important}
+.stApp [data-testid="stAlert"] *{color:var(--ops-ink) !important}
 </style>
 """
 
@@ -269,9 +307,11 @@ def _waiting(aid, students, waiting, today):
         return
     for t in waiting:
         s = by_id[t["student_id"]]
-        with st.container(border=True):
-            st.markdown(f"**{s['name']}** {s.get('grade', '')} · {t.get('title', '')}  **{t.get('score', '')}**  \n"
-                        f":red[틀린 문항 {t.get('wrong') or '-'}] · {_wait_text(t)} · {t.get('created_by') or ''} 채점")
+        with st.container(border=True, key=f"ops_surface_w{t['id']}"):
+            st.markdown(f"**{html.escape(s['name'])}** {html.escape(s.get('grade', ''))} · {html.escape(t.get('title') or '')}"
+                        f"  **{html.escape(t.get('score') or '')}**  \n"
+                        f"<span class='ops-red'>틀린 문항 {html.escape(t.get('wrong') or '-')}</span> · {_wait_text(t)} · "
+                        f"{html.escape(t.get('created_by') or '')} 채점", unsafe_allow_html=True)
             if st.button("첨삭 끝", icon=":material/check:", type="primary", key=f"ops_rev_{t['id']}",
                          use_container_width=True):
                 update_test(t["id"], status="done")
@@ -461,7 +501,7 @@ GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"]
 def _roster(aid, students, days, today):
     """학년을 먼저 누르고 이름만 쭉 쓰면 끝. 학년 옮기기·빼기는 학년별로 한 번에."""
     st.markdown(f"**1to7 학생 {len(students)}명**")
-    with st.container(border=True):
+    with st.container(border=True, key="ops_surface_roster"):
         grade = st.pills("학년", GRADES, default="중3", key="ops_add_grade") or "중3"
         with st.form("ops_add", border=False, clear_on_submit=True):
             text = st.text_area(f"{grade} 이름 (띄어쓰기·쉼표·줄바꿈 아무거나)", placeholder="서연 하은 시우 민준",

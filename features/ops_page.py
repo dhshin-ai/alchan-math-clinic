@@ -31,7 +31,7 @@ def render_ops_app():
             '<div class="page-head"><span class="page-head-icon">dashboard</span><div>'
             '<p class="page-head-title">알찬 1to7</p><p class="page-head-sub">선생님 · 조교 로그인</p></div></div>',
             unsafe_allow_html=True)
-        with st.container(border=True):
+        with st.container(border=True, key="ops_surface_login"):
             render_teacher_login_form()
         st.caption("홈 화면에 추가해 두면 앱처럼 열려요. 한 번 로그인하면 이 기기에서는 유지돼요.")
         return
