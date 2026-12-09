@@ -1,11 +1,10 @@
 """📋 1to7 운영 (조교·선생님 공용, 휴대폰 화면 기준).
 
-시안(claude.ai '알찬 1to7 운영 앱 시안')의 네 화면을 그대로 옮겼다.
-  현황   : 학생별 지금 상태(수업 중·자습·테스트 중·첨삭 대기…)를 한 화면에서, 눌러서 바꾸기
-  대기열 : 테스트 중(경과 시간) → 조교 채점 대기 → 선생님 첨삭 대기 → 완료
-  플래너 : 오늘 등원한 학생 플래너 확인률 + 한 줄 메모
-  리포트 : 한 주 동안 쌓인 메모·테스트·플래너로 학부모 카톡 글 만들기 → 복사
-  명단   : 1to7 학생 등록 (PROOV 학생 불러오기도 가능)
+누가 어디 있는지는 눈에 보이니까, 눈에 안 보이는 것만 남겼다.
+  기록     : 학생 누르고 플래너 달성·테스트 점수·한 줄 메모 중 필요한 것만 (이번 주 흐름도 같이 보임)
+  첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
+  리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
+  명단     : 학년 누르고 이름만 쭉
 """
 import re
 from datetime import datetime, timedelta, timezone
@@ -16,13 +15,11 @@ import streamlit as st
 from core.academy import teacher_academy_id
 from core.branding import get_branding
 from core.config import KST, MODEL_NAME, api_key, supabase
-from core.ops_db import (STATUSES, add_memo, add_students, day_rows, days_between, hide_student, list_students, set_grade,
-                         memos_between, start_test, tests_between, tests_for_day, update_test, upsert_day)
+from core.ops_db import (add_memo, add_students, add_test, day_rows, days_between, hide_student, list_students,
+                         memos_between, memos_on_day, set_grade, tests_between, tests_waiting, update_test, upsert_day)
 from core.ui import get_response_text
 
-COLOR = {"미등원": "gray", "등원": "blue", "수업 중": "blue", "자습": "green", "테스트 중": "orange",
-         "채점 대기": "violet", "첨삭 대기": "red", "하원": "gray"}
-TABS = ["현황", "대기열", "플래너", "리포트", "명단"]
+TABS = ["기록", "첨삭 대기", "리포트", "명단"]
 WEEK = "월화수목금토일"
 
 
@@ -48,19 +45,18 @@ def _pct(score):
     return round(float(m.group(1)) / float(m.group(2)) * 100) if m and float(m.group(2)) else None
 
 
-def _header(students, days):
-    stat = [days.get(s["id"], {}).get("status", "미등원") for s in students]
-    present = sum(1 for x in stat if x not in ("미등원", "하원"))
-    tiles = [(present, "등원"), (stat.count("수업 중"), "수업 중"), (stat.count("자습"), "자습"),
-             (stat.count("테스트 중") + stat.count("채점 대기") + stat.count("첨삭 대기"), "테스트·첨삭")]
+def _header(students, days, waiting):
+    recorded = sum(1 for s in students if days.get(s["id"]))
+    tiles = [(len(students), "1to7 학생"), (recorded, "오늘 기록"), (len(waiting), "첨삭 대기")]
     now = datetime.now(KST)
     cells = "".join(
-        f'<div class="ops-tile{" hot" if i == 3 and n else ""}"><b>{n}</b><span>{label}</span></div>'
+        f'<div class="ops-tile{" hot" if i == 2 and n else ""}"><b>{n}</b><span>{label}</span></div>'
         for i, (n, label) in enumerate(tiles))
     st.markdown(
-        f'<div class="ops-band"><div class="ops-top"><div><small>{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · '
-        f'{now:%H:%M}</small><h2>{get_branding()["academy_name"]} 1to7</h2></div><em>{_me()}</em></div>'
-        f'<div class="ops-tiles">{cells}</div></div>', unsafe_allow_html=True)
+        f'<div class="ops-band"><div class="ops-top"><div><small>{now.month}월 {now.day}일 ({WEEK[now.weekday()]})'
+        f'</small><h2>{get_branding()["academy_name"]} 1to7</h2></div><em>{_me()}</em></div>'
+        f'<div class="ops-tiles" style="grid-template-columns:repeat(3,minmax(0,1fr))">{cells}</div></div>',
+        unsafe_allow_html=True)
 
 
 OPS_CSS = """
@@ -86,151 +82,102 @@ def render_ops():
     students = list_students(aid)
     today = _today().isoformat()
     days = day_rows(aid, today)
-    _header(students, days)
-    tab = st.segmented_control("1to7 메뉴", TABS, default="현황" if students else "명단", key="ops_tab",
-                               label_visibility="collapsed") or "현황"
+    waiting = [t for t in tests_waiting(aid) if t.get("student_id") in {s["id"] for s in students}]
+    _header(students, days, waiting)
+    tab = st.segmented_control("1to7 메뉴", TABS, default="기록" if students else "명단", key="ops_tab",
+                               label_visibility="collapsed") or "기록"
     if not students and tab != "명단":
         st.info("먼저 '명단'에서 1to7 학생을 등록해 주세요.")
         return
-    {"현황": _board, "대기열": _queue, "플래너": _planner, "리포트": _report, "명단": _roster}[tab](
-        aid, students, days, today)
+    if tab == "첨삭 대기":
+        _waiting(aid, students, waiting, today)
+    else:
+        {"기록": _record, "리포트": _report, "명단": _roster}[tab](aid, students, days, today)
 
 
-# ---------- ① 현황 ----------
-def _board(aid, students, days, today):
-    pick = st.pills("구분", ["전체", "중등", "고등"], default="전체", key="ops_filter",
+# ---------- ① 기록: 학생 누르고 플래너·테스트·메모 중 필요한 것만 ----------
+def _summary(d, tests, memos):
+    bits = []
+    if d.get("planner_done"):
+        bits.append(f"플래너 {d.get('planner_rate', '')}%")
+    bits += [f"{t.get('title') or '테스트'} {t.get('score', '')}".strip() for t in tests]
+    if memos:
+        bits.append(f"메모 {len(memos)}")
+    return " · ".join(bits)
+
+
+def _record(aid, students, days, today):
+    pick = st.pills("구분", ["전체", "중등", "고등", "오늘 아직"], default="전체", key="ops_filter",
                     label_visibility="collapsed") or "전체"
-    shown = [s for s in students if pick == "전체" or s.get("grade", "").startswith(pick[0])]
-    for s in shown:
+    start = (_today() - timedelta(days=_today().weekday())).isoformat()
+    week_tests = tests_between(aid, start, today)
+    week_days = days_between(aid, start, today)
+    tutor = get_branding()["tutor_name"]
+    today_memos = memos_on_day(aid, today)
+    for s in students:
+        if pick in ("중등", "고등") and not s.get("grade", "").startswith(pick[0]):
+            continue
         d = days.get(s["id"], {})
-        status = d.get("status", "미등원")
-        place = f" · {d['place']}" if d.get("place") else ""
-        with st.popover(f"**{s['name']}** {s.get('grade', '')}{place}  :{COLOR[status]}[**{status}**]",
-                        use_container_width=True, key=f"ops_row_{s['id']}"):
-            choice = st.pills("지금 상태", STATUSES[1:], default=None if status == "미등원" else status,
-                              key=f"ops_st_{s['id']}_{status}")
-            if choice and choice != status:
-                upsert_day(aid, s["id"], today, _me(), status=choice, place=d.get("place", ""))
-                st.rerun()
-            with st.form(f"ops_place_{s['id']}", border=False):
-                place_v = st.text_input("어디서 · 무엇을", value=d.get("place", ""),
-                                        placeholder="예: 자습실 · 개념원리 p.84")
-                memo_v = st.text_input("한 줄 메모 (리포트에 모여요)", placeholder="예: 숙제 밀림, 자습 2시간 배정")
-                if st.form_submit_button("저장", use_container_width=True):
-                    upsert_day(aid, s["id"], today, _me(), status=status, place=place_v.strip())
-                    add_memo(aid, s["id"], today, memo_v, _me())
+        t_today = [t for t in week_tests if t["student_id"] == s["id"] and str(t.get("day")) == today]
+        m_today = today_memos.get(s["id"], [])
+        if pick == "오늘 아직" and (d or t_today):
+            continue
+        summ = _summary(d, t_today, m_today)
+        label = (f":material/check_circle: **{s['name']}** {s.get('grade', '')}  :gray[{summ}]" if summ
+                 else f":material/radio_button_unchecked: **{s['name']}** {s.get('grade', '')}  :gray[오늘 기록 없음]")
+        with st.popover(label, use_container_width=True, key=f"ops_row_{s['id']}"):
+            hist = []
+            for r in sorted((r for r in week_days if r["student_id"] == s["id"] and r.get("planner_done")),
+                            key=lambda r: r["day"]):
+                hist.append(f"{WEEK[datetime.fromisoformat(str(r['day'])).weekday()]} 플래너 {r.get('planner_rate', '')}%")
+            for t in (t for t in week_tests if t["student_id"] == s["id"]):
+                hist.append(f"{WEEK[datetime.fromisoformat(str(t['day'])).weekday()]} {t.get('title', '')} {t.get('score', '')}")
+            if hist:
+                st.caption("이번 주: " + " · ".join(hist))
+            with st.form(f"ops_rec_{s['id']}", border=False, clear_on_submit=True):
+                rate = st.pills("플래너 달성 (확인했으면)", [100, 80, 60, 40, 20, 0], format_func=lambda v: f"{v}%",
+                                key=f"ops_rate_{s['id']}")
+                c1, c2 = st.columns(2)
+                title = c1.text_input("테스트", placeholder="예: 나머지정리 미니")
+                score = c2.text_input("점수", placeholder="예: 7/10")
+                wrong = st.text_input("틀린 문항 (선생님 첨삭이 필요하면)", placeholder="예: 3, 7, 9")
+                memo = st.text_input("한 줄 메모", placeholder="예: 숙제 밀림, 자습 2시간 배정")
+                if st.form_submit_button("저장", type="primary", use_container_width=True):
+                    me = _me()
+                    if rate is not None:
+                        upsert_day(aid, s["id"], today, me, status="등원", planner_done=True, planner_rate=rate,
+                                   planner_by=me)
+                    elif not d:
+                        upsert_day(aid, s["id"], today, me, status="등원")
+                    if title.strip() or score.strip():
+                        add_test(aid, s["id"], today, title.strip() or "테스트", score.strip(), wrong.strip(),
+                                 tutor, "review" if wrong.strip() else "done", me)
+                    add_memo(aid, s["id"], today, memo, me)
                     st.rerun()
 
 
-# ---------- ② 대기열 ----------
-def _queue(aid, students, days, today):
+# ---------- ② 첨삭 대기: 조교가 넘긴 것 (날짜 상관없이 안 끝난 것) ----------
+def _waiting(aid, students, waiting, today):
     by_id = {s["id"]: s for s in students}
-    tests = [t for t in tests_for_day(aid, today) if t.get("student_id") in by_id]
-    groups = {k: [t for t in tests if t.get("status") == k] for k in ("testing", "grading", "review")}
-    st.caption(f"테스트 중 {len(groups['testing'])} · 채점 대기 {len(groups['grading'])} · "
-               f"첨삭 대기 {len(groups['review'])}")
-
-    with st.expander("테스트 시작", icon=":material/timer:"):
-        present = [s for s in students if days.get(s["id"], {}).get("status", "미등원") not in ("미등원", "하원")]
-        pool = present or students
-        with st.form("ops_new_test", border=False):
-            sid = st.selectbox("학생", [s["id"] for s in pool],
-                               format_func=lambda i: f"{by_id[i]['name']} {by_id[i].get('grade', '')}")
-            title = st.text_input("테스트", placeholder="예: 나머지정리 미니테스트 · 10문항")
-            if st.form_submit_button("시작", type="primary", use_container_width=True) and title.strip():
-                start_test(aid, sid, today, title.strip(), _me())
-                upsert_day(aid, sid, today, _me(), status="테스트 중", place=title.strip())
-                st.rerun()
-
-    def name(t):
-        s = by_id[t["student_id"]]
-        return f"**{s['name']}** {s.get('grade', '')}"
-
-    if groups["testing"]:
-        st.markdown(":orange[**테스트 중**]")
-    for t in groups["testing"]:
-        with st.container(border=True):
-            st.markdown(f"{name(t)} · {t['title']}  \n:orange[**{_minutes_since(t.get('started_at'))}분째**]")
-            if st.button("다 풀었어요 → 채점 대기", key=f"ops_done_{t['id']}", use_container_width=True):
-                update_test(t["id"], status="grading")
-                upsert_day(aid, t["student_id"], today, _me(), status="채점 대기", place=t["title"])
-                st.rerun()
-
-    if groups["grading"]:
-        st.markdown(":violet[**채점 대기 · 조교**]")
-    for t in groups["grading"]:
-        with st.container(border=True):
-            st.markdown(f"{name(t)} · {t['title']}")
-            with st.form(f"ops_grade_{t['id']}", border=False):
-                score = st.text_input("점수", placeholder="예: 14/20")
-                wrong = st.text_input("틀린 문항", placeholder="예: 3, 7, 12")
-                teacher = st.text_input("첨삭할 선생님", value=get_branding()["tutor_name"])
-                a, b = st.columns(2)
-                to_review = a.form_submit_button("선생님께 첨삭 요청", type="primary", use_container_width=True)
-                all_ok = b.form_submit_button("다 맞음 → 완료", use_container_width=True)
-            if to_review:
-                update_test(t["id"], status="review", score=score.strip(), wrong=wrong.strip(), teacher=teacher.strip())
-                upsert_day(aid, t["student_id"], today, _me(), status="첨삭 대기", place=t["title"])
-                st.rerun()
-            if all_ok:
-                update_test(t["id"], status="done", score=score.strip(), wrong="")
-                upsert_day(aid, t["student_id"], today, _me(), status="자습", place="")
-                add_memo(aid, t["student_id"], today, f"{t['title']} {score.strip()} 다 맞음", _me())
-                st.rerun()
-
-    if groups["review"]:
-        st.markdown(":red[**첨삭 대기 · 선생님**]")
-    for t in groups["review"]:
-        with st.container(border=True):
-            st.markdown(f"{name(t)} · {t['title']}  **{t.get('score', '')}**  \n"
-                        f":red[틀린 문항 {t.get('wrong') or '-'}] · {_minutes_since(t.get('updated_at'))}분 대기 · "
-                        f"{t.get('teacher') or '담당 미정'}")
-            a, b = st.columns(2)
-            if a.button("첨삭 끝", icon=":material/check:", type="primary", key=f"ops_rev_{t['id']}",
-                        use_container_width=True):
-                update_test(t["id"], status="done")
-                upsert_day(aid, t["student_id"], today, _me(), status="자습", place="")
-                add_memo(aid, t["student_id"], today,
-                         f"{t['title']} {t.get('score', '')}, {t.get('wrong') or ''}번 첨삭".replace(", 번", ""), _me())
-                st.rerun()
-            with b.popover("다른 선생님께", use_container_width=True):
-                other = st.text_input("선생님 이름", key=f"ops_to_{t['id']}")
-                if st.button("넘기기", key=f"ops_pass_{t['id']}") and other.strip():
-                    update_test(t["id"], teacher=other.strip())
-                    st.rerun()
-    if not tests:
-        st.caption("오늘 테스트가 아직 없어요.")
-
-
-# ---------- ③ 플래너 ----------
-def _planner(aid, students, days, today):
-    present = [s for s in students if days.get(s["id"], {}).get("status", "미등원") != "미등원"]
-    done = [s for s in present if days.get(s["id"], {}).get("planner_done")]
-    if not present:
-        st.info("오늘 등원한 학생이 아직 없어요. 현황에서 '등원'을 눌러 주세요.")
+    if not waiting:
+        st.success("첨삭 기다리는 학생이 없어요.")
         return
-    st.markdown(f"#### 오늘 플래너 확인 **{len(done)}** / {len(present)}명")
-    st.progress(len(done) / len(present))
-    for s in sorted(present, key=lambda s: bool(days.get(s["id"], {}).get("planner_done"))):
-        d = days.get(s["id"], {})
-        ok = d.get("planner_done")
-        rate = f"{d['planner_rate']}%" if d.get("planner_rate") is not None else ""
-        mark = ":material/check_circle:" if ok else ":material/radio_button_unchecked:"
-        memo = f"  \n{d['planner_memo']}" if d.get("planner_memo") else ""
-        with st.popover(f"{mark} **{s['name']}** {s.get('grade', '')}  {rate}{memo}", use_container_width=True,
-                        key=f"ops_row_pl_{s['id']}"):
-            with st.form(f"ops_pl_{s['id']}", border=False):
-                r = st.select_slider("오늘 계획 달성", options=list(range(0, 101, 10)),
-                                     value=d.get("planner_rate") if d.get("planner_rate") is not None else 100,
-                                     format_func=lambda v: f"{v}%")
-                m = st.text_input("한 줄 메모", value=d.get("planner_memo", ""),
-                                  placeholder="예: 오답 정리까지 끝냄 / 숙제 밀림")
-                if st.form_submit_button("확인 완료", type="primary", use_container_width=True):
-                    upsert_day(aid, s["id"], today, _me(), status=d.get("status", "등원"), planner_done=True,
-                               planner_rate=r, planner_memo=m.strip(), planner_by=_me())
-                    st.rerun()
-            if d.get("planner_by"):
-                st.caption(f"확인: {d['planner_by']}")
+    for t in waiting:
+        s = by_id[t["student_id"]]
+        with st.container(border=True):
+            st.markdown(f"**{s['name']}** {s.get('grade', '')} · {t.get('title', '')}  **{t.get('score', '')}**  \n"
+                        f":red[틀린 문항 {t.get('wrong') or '-'}] · {_wait_text(t)} · {t.get('created_by') or ''} 채점")
+            if st.button("첨삭 끝", icon=":material/check:", type="primary", key=f"ops_rev_{t['id']}",
+                         use_container_width=True):
+                update_test(t["id"], status="done")
+                add_memo(aid, t["student_id"], today, f"{t.get('title', '')} {t.get('score', '')}, "
+                                                      f"{t.get('wrong', '')}번 첨삭", _me())
+                st.rerun()
+
+
+def _wait_text(t):
+    m = _minutes_since(t.get("updated_at"))
+    return f"{m}분 대기" if m < 120 else f"{m // 60}시간 대기" if m < 60 * 24 else f"{m // (60 * 24)}일째 대기"
 
 
 # ---------- ④ 리포트 ----------
@@ -272,7 +219,7 @@ def _report(aid, students, days, today):
     lines.sort(key=lambda x: x[0])
     st.markdown(f"**이번 주 쌓인 메모 {len(lines)}**")
     if not lines:
-        st.caption("아직 메모가 없어요. 현황·플래너·대기열에서 남긴 메모가 여기에 모여요.")
+        st.caption("아직 메모가 없어요. 기록·첨삭 대기에서 남긴 메모가 여기에 모여요.")
     for day, text, who in lines:
         wd = WEEK[datetime.fromisoformat(str(day)).weekday()] if day else ""
         st.markdown(f"**{wd}** {text}  \n:gray[{who}]")
