@@ -113,3 +113,15 @@ def list_my_attempts(kakao_id, limit=30):
         )
     except Exception:
         return []
+
+
+def latest_mission_for_class(academy_id, class_name):
+    """그 반에 낸 가장 최근(날짜 기준) 미션 1개. 없으면 None. (진도표 미션의 '다음 단원' 추천용)"""
+    if not supabase or not class_name:
+        return None
+    try:
+        q = supabase.table(MISSIONS).select("*").eq("class_name", class_name)
+        rows = _with_academy(q, academy_id).order("mission_date", desc=True).limit(1).execute().data or []
+        return rows[0] if rows else None
+    except Exception:
+        return None

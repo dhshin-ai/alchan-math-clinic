@@ -205,8 +205,14 @@ def normalize_pack(data):
     return pack
 
 
-def generate_explain_pack(problem_bytes=None, problem_mime=None, solution_row=None, teacher_note=""):
+def generate_explain_pack(problem_bytes=None, problem_mime=None, solution_row=None, teacher_note="", topic_text=""):
     content = []
+    if topic_text:  # 📅 진도표에서: 문제 사진 없이 진도(단원·주제)만으로 대표 문제를 직접 만든다
+        content.append({"type": "text", "text": (
+            f"[진도] {topic_text}\n"
+            "문제 사진은 없다. 이 진도에서 학생이 '왜 그런지' 말로 설명해야 하는 핵심이 드러나는 대표 문제를 "
+            "네가 직접 하나 만들어라 (교재 문제를 그대로 베끼지 말고 비슷한 난이도의 새 문제). "
+            "problem_text에는 그 문제를 그대로 쓰고, answer는 직접 계산해서 검산한 정답을 써라.")})
     if problem_bytes:
         content.append({"type": "text", "text": "[문제 사진]"})
         content.append(_image_block(problem_bytes, problem_mime))
