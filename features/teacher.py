@@ -519,7 +519,7 @@ def render_teacher_dashboard():
     st.markdown("---")
 
     if menu == "mission":
-        tab_make, tab_plan, tab_status = st.tabs(["오늘 미션 내기", "진도표로 한 주 미션", "반 현황"])
+        tab_make, tab_plan, tab_status = st.tabs(["오늘 미션 내기", "진도별 미션 여러 개", "반 현황"])
         with tab_plan:
             render_plan_missions()
         with tab_make:
