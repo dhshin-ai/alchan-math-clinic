@@ -352,14 +352,18 @@ def _roster(aid, students, days, today):
         names = {x["id"]: x["name"] for x in group}
         with st.popover(f"**{g}** {len(group)}명 · {' '.join(names.values())}", use_container_width=True,
                         key=f"ops_row_grade_{g}"):
-            picked = st.multiselect("학생 고르기", list(names), format_func=names.get, key=f"ops_pick_{g}")
-            to = st.pills("다른 학년으로 옮기기", [x for x in GRADES if x != g], key=f"ops_move_{g}")
+            picked = st.pills("이름을 눌러 고르세요 (여러 명 가능)", list(names), format_func=names.get,
+                              selection_mode="multi", key=f"ops_pick_{g}") or []
+            to = st.pills("옮길 학년", [x for x in GRADES if x != g], key=f"ops_move_{g}")
             a, b = st.columns(2)
-            if a.button("옮기기", key=f"ops_mv_{g}", use_container_width=True, disabled=not (picked and to)):
+            move = a.button("학년 옮기기", key=f"ops_mv_{g}", use_container_width=True)
+            drop = b.button("명단에서 빼기", key=f"ops_rm_{g}", use_container_width=True)
+            if (move or drop) and not picked:
+                st.warning("먼저 위에서 이름을 눌러 골라 주세요.")
+            elif move and not to:
+                st.warning("옮길 학년을 골라 주세요.")
+            elif move or drop:
                 for sid in picked:
-                    set_grade(sid, to)
-                st.rerun()
-            if b.button("명단에서 빼기", key=f"ops_rm_{g}", use_container_width=True, disabled=not picked):
-                for sid in picked:
-                    hide_student(sid)
+                    set_grade(sid, to) if move else hide_student(sid)
+                st.toast(f"{len(picked)}명 {'옮겼어요' if move else '뺐어요'}")
                 st.rerun()
