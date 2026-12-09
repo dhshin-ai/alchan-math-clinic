@@ -147,6 +147,11 @@ def add_memo(academy_id, student_id, day_iso, text, by):
     if not supabase or not str(text).strip():
         return False
     try:
+        # 같은 날 같은 학생에게 똑같은 메모가 이미 있으면 또 넣지 않는다 (여러 번 눌러도 한 번만)
+        same = supabase.table("ops_memos").select("id").eq("student_id", student_id).eq("day", day_iso) \
+            .eq("text", str(text).strip()).execute().data
+        if same:
+            return True
         supabase.table("ops_memos").insert({
             "academy_id": academy_id, "student_id": student_id, "day": day_iso,
             "text": str(text).strip(), "author": by,
@@ -169,8 +174,13 @@ def memos_between(academy_id, start_iso, end_iso, student_id):
 
 
 def add_test(academy_id, student_id, day_iso, title, score, wrong, teacher, status, by):
-    """기록 화면에서 바로 넣는 테스트 결과. status: 'review'(선생님 첨삭 필요) / 'done'."""
+    """기록 화면에서 바로 넣는 테스트 결과. status: 'review'(선생님 첨삭 필요) / 'done'.
+    같은 날 같은 학생·같은 이름·점수·틀린 문항이 이미 있으면 또 넣지 않는다."""
     try:
+        same = supabase.table("ops_tests").select("id").eq("student_id", student_id).eq("day", day_iso) \
+            .eq("title", title).eq("score", score).eq("wrong", wrong).execute().data
+        if same:
+            return True
         supabase.table("ops_tests").insert({
             "academy_id": academy_id, "student_id": student_id, "day": day_iso, "title": title,
             "score": score, "wrong": wrong, "teacher": teacher, "status": status, "created_by": by,
@@ -205,3 +215,41 @@ def memos_on_day(academy_id, day_iso):
         return out
     except Exception:
         return {}
+
+
+# ---------- 잘못 넣은 기록 고치기 · 지우기 ----------
+def update_memo(memo_id, text):
+    try:
+        supabase.table("ops_memos").update({"text": str(text).strip()}).eq("id", memo_id).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 메모 고치기 실패: {e!r}")
+        return False
+
+
+def delete_memo(memo_id):
+    try:
+        supabase.table("ops_memos").delete().eq("id", memo_id).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 메모 지우기 실패: {e!r}")
+        return False
+
+
+def delete_test(test_id):
+    try:
+        supabase.table("ops_tests").delete().eq("id", test_id).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 테스트 지우기 실패: {e!r}")
+        return False
+
+
+def clear_day(student_id, day_iso):
+    """그날 출결·플래너 기록을 지워서 '출결 확인 전'으로 되돌린다 (테스트·메모는 그대로)."""
+    try:
+        supabase.table("ops_days").delete().eq("student_id", student_id).eq("day", day_iso).execute()
+        return True
+    except Exception as e:
+        print(f"[1to7] 출결 지우기 실패: {e!r}")
+        return False
