@@ -103,3 +103,45 @@ def draw_marks(jpeg_bytes, marks):
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=88)
     return buf.getvalue()
+
+
+def locate_marks(jpeg_bytes, width, height, diagnosis_text):
+    """첨삭 답에 MARK가 없을 때 쓰는 전용 호출: 진단 내용을 주고 '사진 어디에 빨간 펜을 칠지'만 묻는다."""
+    import base64
+
+    import anthropic
+
+    from core.config import MODEL_NAME, api_key
+
+    client = anthropic.Anthropic(api_key=api_key)
+    response = client.messages.create(
+        model=MODEL_NAME,
+        max_tokens=300,
+        system=(
+            "너는 수학 선생님 대신 학생 풀이 사진에 빨간 펜 표시 위치만 찾는 도구다. 문제를 풀거나 설명하지 마라. "
+            "MARK 줄만 출력하라."
+        ),
+        messages=[{"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                         "data": base64.b64encode(jpeg_bytes).decode("utf-8")}},
+            {"type": "text", "text": (
+                "아래는 이 사진 속 학생 풀이에 대한 선생님 진단이다. 진단이 가리키는 '학생이 틀린 부분'"
+                "(학생이 쓴 식 한 줄, 그린 그래프, 보기에 한 표시 등)이 사진의 어디에 있는지 찾아라.\n\n"
+                f"[진단]\n{diagnosis_text}\n"
+                + mark_instruction(width, height)
+                + "\n\n다른 말 없이 MARK 줄만 출력하라."
+            )},
+        ]}],
+    )
+    return "".join(getattr(b, "text", "") for b in response.content)
+
+
+def red_pen(jpeg_bytes, width, height, raw_reply, diagnosis_text):
+    """첨삭 답(raw_reply)에 MARK가 있으면 그걸로, 없으면 전용 호출로 위치를 찾아 그린다."""
+    marks = parse_marks(raw_reply, width, height)
+    if not marks and "다 맞았" not in (diagnosis_text or ""):
+        raw = locate_marks(jpeg_bytes, width, height, diagnosis_text)
+        marks = parse_marks(raw, width, height)
+        if not marks:
+            print(f"[빨간 펜] 위치를 못 받음: {raw[:200]!r}")
+    return draw_marks(jpeg_bytes, marks)

@@ -2,7 +2,7 @@
 
 (app.py에서 기능별로 분리 - 코드 내용은 그대로 옮겼다.)
 """
-from core.redpen import draw_marks, mark_instruction, parse_marks, prepare_photo
+from core.redpen import mark_instruction, prepare_photo, red_pen, strip_mark_lines
 from core.review_focus import render_wrong_part_picker, wrong_part_block
 from PIL import Image
 from PIL import ImageOps
@@ -303,6 +303,15 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
             teacher_note = ""
             marked_photo = None
 
+            # 🖍️ 빨간 펜: AI가 보는 사진 = 우리가 그릴 사진이 되도록 먼저 똑바로 세우고 줄인다.
+            try:
+                pen_bytes, pen_w, pen_h = prepare_photo(p_bytes)
+                pen_type = "image/jpeg"
+            except Exception:
+                pen_bytes, pen_w, pen_h, pen_type = p_bytes, 0, 0, uploaded_problem.type
+            pen_extra = mark_instruction(pen_w, pen_h) if pen_w else ""
+            raw_for_pen, pen_diag = "", ""
+
             try:
                 if db_problem:
                     st.caption(f"📚 문제 {detected_code}번 - 등록된 정석 해설({selected_book_title})과 대조했어요.")
@@ -313,9 +322,10 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                     )
                     with st.spinner("등록된 정석 해설과 대조하며 풀이를 검증하는 중입니다..."):
                         raw_diagnosis = verify_image_against_reference(
-                            p_bytes, uploaded_problem.type, reference_solution, st.session_state.student_grade,
+                            pen_bytes, pen_type, reference_solution, st.session_state.student_grade,
                         )
-                    diagnosis, hint, parsed_ok = parse_handwriting_diagnosis(raw_diagnosis)
+                    diagnosis, hint, parsed_ok = parse_handwriting_diagnosis(strip_mark_lines(raw_diagnosis))
+                    raw_for_pen, pen_diag = raw_diagnosis, diagnosis
                     if not parsed_ok:
                         bot_reply = diagnosis or "(빈 응답)"
                     else:
@@ -358,22 +368,13 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                         f"[모드: {mode} / 과목: {st.session_state.student_grade}] 문제를 먼저 읽고 "
                         "최적의 정석 풀이를 스스로 세운 뒤, 그 기준으로 손글씨 풀이를 진단/코칭했어."
                     )
-                    # 🖍️ 빨간 펜: AI가 보는 사진 = 우리가 그릴 사진이 되도록 먼저 똑바로 세우고 줄인다.
-                    try:
-                        pen_bytes, pen_w, pen_h = prepare_photo(p_bytes)
-                        pen_type, pen_extra = "image/jpeg", mark_instruction(pen_w, pen_h)
-                    except Exception:
-                        pen_bytes, pen_w, pen_h, pen_type, pen_extra = p_bytes, 0, 0, uploaded_problem.type, ""
                     with st.spinner("풀이에서 틀린 곳을 찾는 중입니다..."):
                         raw_coaching = analyze_and_coach_math_solution(
                             pen_bytes, pen_type, st.session_state.student_grade, taxonomy_hint, pen_extra,
                         )
-                    if pen_extra:
-                        try:
-                            marked_photo = draw_marks(pen_bytes, parse_marks(raw_coaching, pen_w, pen_h))
-                        except Exception as e:
-                            print(f"[빨간 펜] 그리기 실패(무시): {e!r}")
+                    raw_for_pen = raw_coaching
                     core_concept, best_path, coaching, parsed_ok = parse_coaching_response(raw_coaching)
+                    pen_diag = coaching
 
                     if not parsed_ok:
                         bot_reply = coaching or "(빈 응답)"
@@ -389,6 +390,12 @@ def render_clinic_style_tab(feature_label, mode, state_prefix, with_solution_upl
                 # 감지된 문제 번호가 있으면 그걸, 없으면 참조 태그로 잡힌 유형 코드를
                 # 남겨야 선생님 대시보드에서 "몇 번 문제/어떤 유형 첨삭 기록인지"가 바로
                 # 보인다 - matched_type_code는 참조용이라 없을 수도 있다(빈 문자열).
+                if pen_w and raw_for_pen:
+                    try:
+                        with st.spinner("빨간 펜으로 표시하는 중..."):
+                            marked_photo = red_pen(pen_bytes, pen_w, pen_h, raw_for_pen, pen_diag)
+                    except Exception as e:
+                        print(f"[빨간 펜] 실패(무시): {e!r}")
                 log_student_question(
                     detected_code or matched_type_code, marked_photo or p_bytes, "",
                     bot_reply + (f"\n\n{teacher_note}" if teacher_note else ""),
