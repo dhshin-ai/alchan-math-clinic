@@ -16,7 +16,7 @@ import streamlit as st
 from core.academy import teacher_academy_id
 from core.branding import get_branding
 from core.config import KST, MODEL_NAME, api_key, supabase
-from core.ops_db import (STATUSES, add_memo, add_students, day_rows, days_between, hide_student, list_students,
+from core.ops_db import (STATUSES, add_memo, add_students, day_rows, days_between, hide_student, list_students, set_grade,
                          memos_between, start_test, tests_between, tests_for_day, update_test, upsert_day)
 from core.ui import get_response_text
 
@@ -315,20 +315,22 @@ def _make_report(student, tiles, lines):
 
 
 # ---------- ⑤ 명단 ----------
+GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"]
+
+
 def _roster(aid, students, days, today):
+    """학년을 먼저 누르고 이름만 쭉 쓰면 끝. 학년 옮기기·빼기는 학년별로 한 번에."""
     st.markdown(f"**1to7 학생 {len(students)}명**")
-    with st.form("ops_add", border=True):
-        text = st.text_area("한 줄에 한 명: 이름 학년", placeholder="서연 중3\n도윤 고1\n지호 고2", height=120)
-        if st.form_submit_button("추가", type="primary", use_container_width=True):
-            pairs = []
-            for line in text.splitlines():
-                parts = line.split()
-                if parts:
-                    grade = next((p for p in parts[1:] if re.match(r"^[중고]\d$", p)), "")
-                    pairs.append((parts[0], grade))
-            n, err = add_students(aid, pairs)
-            st.toast(f"{n}명 추가했어요" if not err else f"추가하지 못했어요: {err}")
-            st.rerun()
+    with st.container(border=True):
+        grade = st.pills("학년", GRADES, default="중3", key="ops_add_grade") or "중3"
+        with st.form("ops_add", border=False, clear_on_submit=True):
+            text = st.text_area(f"{grade} 이름 (띄어쓰기·쉼표·줄바꿈 아무거나)", placeholder="서연 하은 시우 민준",
+                                height=90)
+            if st.form_submit_button(f"{grade}에 추가", type="primary", use_container_width=True):
+                names = [n for n in re.split(r"[\s,·/]+", text) if n]
+                n, err = add_students(aid, [(name, grade) for name in names])
+                st.toast(f"{grade} {n}명 추가했어요" if not err else f"추가하지 못했어요: {err}")
+                st.rerun()
     if supabase and st.button("PROOV에 가입한 우리 학원 학생 불러오기", icon=":material/group_add:",
                               use_container_width=True, key="ops_import"):
         try:
@@ -339,9 +341,25 @@ def _roster(aid, students, days, today):
         except Exception as e:
             st.toast(f"불러오지 못했어요: {e}")
         st.rerun()
+
+    by_grade = {}
     for s in students:
-        a, b = st.columns([4, 1], vertical_alignment="center")
-        a.markdown(f"**{s['name']}** {s.get('grade', '')}")
-        if b.button("빼기", key=f"ops_hide_{s['id']}", use_container_width=True):
-            hide_student(s["id"])
-            st.rerun()
+        by_grade.setdefault(s.get("grade") or "학년 없음", []).append(s)
+    for g in GRADES + [k for k in by_grade if k not in GRADES]:
+        group = by_grade.get(g)
+        if not group:
+            continue
+        names = {x["id"]: x["name"] for x in group}
+        with st.popover(f"**{g}** {len(group)}명 · {' '.join(names.values())}", use_container_width=True,
+                        key=f"ops_row_grade_{g}"):
+            picked = st.multiselect("학생 고르기", list(names), format_func=names.get, key=f"ops_pick_{g}")
+            to = st.pills("다른 학년으로 옮기기", [x for x in GRADES if x != g], key=f"ops_move_{g}")
+            a, b = st.columns(2)
+            if a.button("옮기기", key=f"ops_mv_{g}", use_container_width=True, disabled=not (picked and to)):
+                for sid in picked:
+                    set_grade(sid, to)
+                st.rerun()
+            if b.button("명단에서 빼기", key=f"ops_rm_{g}", use_container_width=True, disabled=not picked):
+                for sid in picked:
+                    hide_student(sid)
+                st.rerun()
