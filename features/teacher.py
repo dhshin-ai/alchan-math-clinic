@@ -25,6 +25,7 @@ from core.branding import clear_branding_cache, get_branding, update_academy_bra
 from features.needed_solutions import render_needed_solutions_section
 from features.own_solution import render_own_solution_maker
 from features.explain_teacher import render_explain_class_status, render_explain_mission_maker
+from features.plan_missions import render_plan_missions
 from features.unit_rules_admin import render_unit_rules_section
 from features.understanding_view import render_student_insight_section
 from core.teachers import (
@@ -518,7 +519,9 @@ def render_teacher_dashboard():
     st.markdown("---")
 
     if menu == "mission":
-        tab_make, tab_status = st.tabs(["오늘 미션 내기", "반 현황"])
+        tab_make, tab_plan, tab_status = st.tabs(["오늘 미션 내기", "진도표로 한 주 미션", "반 현황"])
+        with tab_plan:
+            render_plan_missions()
         with tab_make:
             render_explain_mission_maker()
         with tab_status:
