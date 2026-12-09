@@ -329,47 +329,120 @@ def _report(aid, students, days, today):
     if st.button("학부모님께 보낼 글 만들기", icon=":material/edit_note:", type="primary",
                  use_container_width=True, key="ops_rep_make"):
         st.session_state.pop("ops_report_note", None)
-        st.session_state[key] = _make_report(by_id[sid], tiles, lines)
+        with st.spinner("이번 주 기록을 읽고 글을 쓰는 중..."):
+            st.session_state[key] = _make_report(by_id[sid], start, drows, trows, lines, tiles)
+        st.session_state["ops_rep_n"] = st.session_state.get("ops_rep_n", 0) + 1
     if st.session_state.get(key):
-        text = st.text_area("보낼 글 (고쳐도 돼요)", value=st.session_state[key], height=200, key=f"{key}_edit")
+        text = st.text_area("보낼 글 (고쳐도 돼요)", value=st.session_state[key], height=260,
+                            key=f"{key}_edit_{st.session_state.get('ops_rep_n', 0)}")
         if st.session_state.get("ops_report_note"):
             st.warning(st.session_state["ops_report_note"])
         st.caption("아래 칸 오른쪽 위 복사 버튼을 누르고 카톡에 붙여 넣으세요.")
         st.code(text, language=None, wrap_lines=True)
 
 
-def _make_report(student, tiles, lines):
+def _call_name(name):
+    """김채원 → 채원이 (받침 있으면 '이'), 두 글자 이름은 그대로."""
+    given = name[1:] if len(name) == 3 else name
+    last = given[-1] if given else ""
+    has_batchim = "가" <= last <= "힣" and (ord(last) - 0xAC00) % 28 != 0
+    return given + ("이" if has_batchim else "")
+
+
+def _week_facts(start, drows, trows, lines):
+    """요일별로 무슨 일이 있었는지 (AI에 넘길 재료)."""
+    out = []
+    for i in range(7):
+        d = (start + timedelta(days=i)).isoformat()
+        bits = []
+        r = next((x for x in drows if str(x.get("day")) == d), None)
+        if r:
+            bits.append("결석" if r.get("status") == "결석" else "출석")
+            if r.get("planner_rate") is not None:
+                bits.append(f"플래너 {r['planner_rate']}% 달성")
+        for t in (x for x in trows if str(x.get("day")) == d):
+            bits.append(f"{t.get('title') or '테스트'} {t.get('score') or ''}".strip()
+                        + (f" (틀린 문항 {t['wrong']}, " + ("첨삭 완료)" if t.get("status") == "done" else "첨삭 전)")
+                           if t.get("wrong") else ""))
+        bits += [t for day, t, _ in lines if str(day) == d]
+        if bits:
+            out.append(f"{WEEK[i]}: " + " / ".join(bits))
+    return out
+
+
+REPORT_EXAMPLE = (
+    "도윤이는 이번 주 5일 모두 출석했고, 나머지정리 단원 테스트 평균 78점이에요. 화요일 테스트에서 틀린 3·7·12번은 "
+    "그날 바로 첨삭했는데, 부호 실수가 반복돼서 풀이를 한 줄씩 쓰는 연습을 같이 하고 있어요. 월요일에 밀렸던 개념원리 "
+    "숙제는 자습 시간을 늘려서 목요일까지 다 따라잡았어요. 다음 주에는 인수분해 진도와 오답 다시 풀기에 집중할게요."
+)
+
+
+def _make_report(student, start, drows, trows, lines, tiles):
     b = get_branding()
     head = f"[{b['academy_name']} 1to7 · 주간 리포트]"
     sign = f"— {b['tutor_name']}"
-    facts = ", ".join(f"{k} {v}" for v, k in tiles)
-    memo_text = "\n".join(f"- {t}" for _, t, _ in lines) or "- (메모 없음)"
-    if api_key:
+    call = _call_name(student["name"])
+    facts = _week_facts(start, drows, trows, lines)
+    if api_key and facts:
         try:
             client = anthropic.Anthropic(api_key=api_key)
             resp = client.messages.create(
-                model=MODEL_NAME, max_tokens=600,
-                system=("너는 학원 선생님 대신 학부모님께 보낼 주간 리포트 카톡 글을 쓴다. 존댓말, 4~6문장, "
-                        "사실만 쓰고 과장하지 마라. 잘한 점 → 아쉬운 점 → 다음 주 계획 순서. 이모지·해시태그 금지. "
-                        "학생 이름은 성 없이 '~이는/~는' 형태로 부드럽게."),
+                model=MODEL_NAME, max_tokens=900,
+                system=(
+                    "너는 학원 수학 선생님이다. 학부모님께 카톡으로 보낼 주간 리포트 본문을 선생님 말투로 쓴다.\n"
+                    "- 아래 '요일별 기록'에 있는 사실만 쓴다. 없는 일·숫자·과목·단원을 지어내지 마라.\n"
+                    "- 구체적으로: 어느 요일에 무엇을 했고 몇 점이었는지, 어떤 습관이 보였는지 기록에서 골라 쓴다.\n"
+                    "- '열심히 했어요', '성실해요' 같은 누구에게나 쓰는 칭찬은 쓰지 마라. 기록에 근거한 말만.\n"
+                    "- 순서: 출결과 한 주 요약 → 잘한 점(근거) → 아쉬운 점과 선생님이 한 조치 → 다음 주 계획 한 문장.\n"
+                    "- 4~6문장, 존댓말(~했어요/~할게요), 부드럽지만 담백하게. 이모지·해시태그·머리말·서명 없이 본문만.\n"
+                    f"- 학생은 '{call}는/{call}가'처럼 부른다.\n\n"
+                    f"[말투 예시]\n{REPORT_EXAMPLE}"),
                 messages=[{"role": "user", "content": (
-                    f"학생: {student['name']} ({student.get('grade', '')})\n이번 주 숫자: {facts}\n"
-                    f"선생님·조교 메모:\n{memo_text}\n\n본문만 써 줘 (머리말·서명 없이).")}],
+                    f"학생: {student['name']} ({student.get('grade', '')}), 호칭: {call}\n"
+                    f"이번 주 숫자: " + ", ".join(f"{k} {v}" for v, k in tiles) + "\n"
+                    "요일별 기록:\n" + "\n".join(facts))}],
             )
             body = get_response_text(resp).strip()
             if body:
                 return f"{head}\n{body}\n{sign}"
+            st.session_state["ops_report_note"] = "AI가 빈 글을 돌려줘서 기본 글로 만들었어요. 한 번 더 눌러 보세요."
         except Exception as e:
             print(f"[1to7] 리포트 글 생성 실패: {e!r}")
             st.session_state["ops_report_note"] = f"AI 글 만들기가 실패해서 기본 글로 만들었어요 ({type(e).__name__})."
-    else:
+    elif not api_key:
         st.session_state["ops_report_note"] = "AI 키가 없어서 기본 글로 만들었어요. 이 앱의 Secrets에 ANTHROPIC_API_KEY를 넣어 주세요."
-    # 기본 글: 숫자는 있는 것만, 메모는 한 줄씩
-    nums = ", ".join(f"{k} {v}" for v, k in tiles if v not in ("-", "0건", "0일"))
-    body = f"{student['name']} 학생 이번 주 기록 보내드려요." + (f" ({nums})" if nums else "")
-    if lines:
-        body += "\n" + "\n".join(f"· {t}" for _, t, _ in lines)
-    return f"{head}\n{body}\n{sign}"
+    return f"{head}\n{_plain_report(call, drows, trows, lines)}\n{sign}"
+
+
+_TAG_SENTENCE = {
+    "숙제 완료": "숙제는 빠짐없이 해 왔어요", "숙제 밀림": "숙제가 밀린 날이 있었어요",
+    "집중 잘함": "수업과 자습 모두 집중을 잘했어요", "집중 부족": "집중이 흐트러지는 날이 있었어요",
+    "질문 많이 함": "모르는 걸 그냥 넘기지 않고 질문을 많이 했어요", "오답 정리 완료": "오답 정리까지 스스로 마무리했어요",
+    "자습 시간 추가": "자습 시간을 늘려서 부족한 부분을 보충했어요", "휴대폰 주의": "자습 중 휴대폰 사용은 한 번 주의를 줬어요",
+    "지각": "늦게 온 날이 있었어요", "일찍 하원": "일찍 하원한 날이 있었어요",
+}
+
+
+def _plain_report(call, drows, trows, lines):
+    """AI 없이도 읽히는 기본 글."""
+    came = sum(1 for r in drows if r.get("status") not in ("미등원", "결석"))
+    absent = sum(1 for r in drows if r.get("status") == "결석")
+    out = [f"{call}는 이번 주 {came}일 출석했어요" + (f"(결석 {absent}일)." if absent else ".")]
+    rates = [r["planner_rate"] for r in drows if r.get("planner_rate") is not None]
+    if rates:
+        out.append(f"플래너는 평균 {round(sum(rates) / len(rates))}% 지켰어요.")
+    scored = [t for t in trows if t.get("score")]
+    if scored:
+        out.append("테스트는 " + ", ".join(f"{t.get('title') if t.get('title') != '테스트' else ''} {t['score']}".strip()
+                                         for t in scored) + "이었어요.")
+    seen = []
+    for _, text, _ in lines:
+        for tag, sentence in _TAG_SENTENCE.items():
+            if tag in text and sentence not in seen:
+                seen.append(sentence)
+    out += [x + "." for x in seen[:3]]
+    out.append("다음 주에도 매일 기록 보면서 챙길게요.")
+    return " ".join(out)
 
 
 # ---------- ⑤ 명단 ----------
