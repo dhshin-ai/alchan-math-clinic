@@ -278,17 +278,32 @@ def _record(aid, students, days, today):
                 hist.append(f"{WEEK[datetime.fromisoformat(str(t['day'])).weekday()]} {t.get('title', '')} {t.get('score', '')}")
             if hist:
                 st.caption("이번 주: " + " · ".join(hist))
-            with st.form(f"ops_rec_{s['id']}", border=False, clear_on_submit=True):
+            # 하루에 한 기록: 오늘 저장한 게 있으면 그 값이 채워진 채로 열리고, 저장하면 그 기록을 고친다
+            t0 = t_today[0] if t_today else {}
+            m_parts = [p.strip() for p in (m_today[0].get("text") or "").split("·")] if m_today else []
+            m_tags = [p for p in m_parts if p in MEMO_TAGS]
+            m_extra = " · ".join(p for p in m_parts if p and p not in MEMO_TAGS)
+            ver = abs(hash((str(d.get("planner_rate")), t0.get("id"), t0.get("score"), t0.get("wrong"),
+                            m_today[0].get("text") if m_today else ""))) % 10**8
+            if d or t_today or m_today:
+                st.caption("오늘 기록이 이미 있어요. 바꿀 것만 고치고 저장하면 오늘 기록이 바뀌어요 (새로 쌓이지 않아요).")
+            with st.form(f"ops_rec_{s['id']}", border=False):
                 att_pick = st.pills("출결", ["출석", "결석"], default=None if att == "미확인" else att,
                                     key=f"ops_att_{s['id']}_{att}")
                 rate = st.pills("플래너 달성 (확인했으면)", [100, 80, 60, 40, 20, 0], format_func=lambda v: f"{v}%",
-                                key=f"ops_rate_{s['id']}")
+                                default=d.get("planner_rate") if d.get("planner_done") else None,
+                                key=f"ops_rate_{s['id']}_{ver}")
                 c1, c2 = st.columns(2)
-                title = c1.text_input("테스트", placeholder="예: 나머지정리 미니")
-                score = c2.text_input("점수", placeholder="예: 7/10")
-                wrong = st.text_input("틀린 문항 (선생님 첨삭이 필요하면)", placeholder="예: 3, 7, 9")
-                tags = st.pills("메모 (눌러서 여러 개)", MEMO_TAGS, selection_mode="multi", key=f"ops_tags_{s['id']}")
-                extra = st.text_input("더 적을 게 있으면", placeholder="예: 다음 주 인수분해 보충")
+                title = c1.text_input("테스트", value=t0.get("title") or "", placeholder="예: 나머지정리 미니",
+                                      key=f"ops_title_{s['id']}_{ver}")
+                score = c2.text_input("점수", value=t0.get("score") or "", placeholder="예: 7/10",
+                                      key=f"ops_score_{s['id']}_{ver}")
+                wrong = st.text_input("틀린 문항 (선생님 첨삭이 필요하면)", value=t0.get("wrong") or "",
+                                      placeholder="예: 3, 7, 9", key=f"ops_wrong_{s['id']}_{ver}")
+                tags = st.pills("메모 (눌러서 여러 개)", MEMO_TAGS, selection_mode="multi", default=m_tags,
+                                key=f"ops_tags_{s['id']}_{ver}")
+                extra = st.text_input("더 적을 게 있으면", value=m_extra, placeholder="예: 다음 주 인수분해 보충",
+                                      key=f"ops_extra_{s['id']}_{ver}")
                 if st.form_submit_button("저장", type="primary", use_container_width=True):
                     me = _me()
                     results, done = [], []
@@ -308,18 +323,32 @@ def _record(aid, students, days, today):
                     # 틀린 문항만 적어도 첨삭 대기로 넘어가게 (테스트 이름·점수는 없어도 됨)
                     if title.strip() or score.strip() or wrong.strip():
                         need = bool(wrong.strip())
+                        # 이미 첨삭 끝낸 기록을 틀린 문항 그대로 다시 저장하면 첨삭 끝 상태 유지
+                        keep_done = t0 and t0.get("status") == "done" and (t0.get("wrong") or "") == wrong.strip()
+                        changed = not t0 or (t0.get("title"), t0.get("score"), t0.get("wrong")) != \
+                            (title.strip() or "테스트", score.strip(), wrong.strip())
                         results.append(add_test(aid, s["id"], today, title.strip() or "테스트", score.strip(),
-                                                wrong.strip(), tutor, "review" if need else "done", me))
-                        done.append("첨삭 대기로 넘김" if need else "테스트")
+                                                wrong.strip(), tutor, "review" if need and not keep_done else "done", me))
+                        if changed:
+                            done.append("테스트 고침" if t0 else "첨삭 대기로 넘김" if need else "테스트")
+                    elif t0:
+                        results.append(delete_test(t0["id"]))
+                        done.append("테스트 지움")
                     memo_text = " · ".join(list(tags or []) + ([extra.strip()] if extra.strip() else []))
                     if memo_text:
-                        results.append(add_memo(aid, s["id"], today, memo_text, me))
-                        done.append("메모")
+                        if not m_today or (m_today[0].get("text") or "") != memo_text:
+                            results.append(add_memo(aid, s["id"], today, memo_text, me))
+                            done.append("메모 고침" if m_today else "메모")
+                    elif m_today:
+                        results.append(delete_memo(m_today[0]["id"]))
+                        done.append("메모 지움")
                     if results and not all(results):
                         st.session_state["ops_flash"] = ("error", f"{s['name']} 저장 중 일부가 실패했어요. "
                                                          "잠시 후 다시 눌러 주세요.")
                     elif done:
                         st.session_state["ops_flash"] = ("ok", f"{s['name']}: " + " · ".join(done) + " 저장했어요")
+                    elif d or t_today or m_today:
+                        st.session_state["ops_flash"] = ("ok", f"{s['name']}: 바뀐 게 없어요 (오늘 기록 그대로)")
                     else:
                         st.session_state["ops_flash"] = ("error", "저장할 내용이 없어요. 플래너·테스트·틀린 문항·메모 중 "
                                                          "하나는 넣어 주세요.")
@@ -471,7 +500,10 @@ def _waiting(aid, students, waiting, today):
             if st.button("첨삭 끝", icon=":material/check:", type="primary", key=f"ops_rev_{t['id']}",
                          use_container_width=True):
                 update_test(t["id"], status="done")
-                add_memo(aid, t["student_id"], today, _review_memo(t), _me())
+                rm = _review_memo(t)
+                prev = (memos_on_day(aid, today).get(t["student_id"]) or [{}])[0].get("text") or ""
+                add_memo(aid, t["student_id"], today, prev if rm in prev else " · ".join(x for x in (prev, rm) if x),
+                         _me())
                 st.rerun()
             fk = f"ops_wfix_{t['id']}"
             if st.session_state.get(fk):
