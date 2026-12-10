@@ -18,7 +18,7 @@ from core.branding import get_branding
 from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, days_between, delete_memo, delete_test,
                          hide_student, list_students, memos_between, memos_on_day, set_grade, tests_between,
-                         tests_waiting, update_memo, update_test, upsert_day)
+                         tests_waiting, update_test, upsert_day)
 from core.ui import get_response_text, render_page_header
 
 TABS = ["기록", "첨삭 대기", "리포트", "명단"]
@@ -322,6 +322,11 @@ def _record(aid, students, days, today):
                     elif not d and att_pick != "결석" and (title.strip() or score.strip() or wrong.strip()
                                                          or tags or extra.strip()):
                         results.append(upsert_day(aid, s["id"], today, me, status="등원"))  # 기록이 있으면 출석
+                    # 예전에 같은 날 여러 개 쌓인 것은 하나만 남기고 정리
+                    for extra_row in t_today[1:]:
+                        results.append(delete_test(extra_row["id"]))
+                    for extra_row in m_today[1:]:
+                        results.append(delete_memo(extra_row["id"]))
                     # 틀린 문항만 적어도 첨삭 대기로 넘어가게 (테스트 이름·점수는 없어도 됨)
                     if title.strip() or score.strip() or wrong.strip():
                         need = bool(wrong.strip())
@@ -356,9 +361,8 @@ def _record(aid, students, days, today):
                                                          "하나는 넣어 주세요.")
                     st.rerun()
             if d or t_today or m_today:
-                st.divider()
-                st.markdown("**오늘 남긴 기록 고치기 · 지우기**")
-                _fix_records(aid, [d] if d else [], t_today, m_today, f"r{s['id']}", show_day=False)
+                _delete_buttons(f"r{s['id']}", f"r{s['id']}_all", lambda: _wipe_day(s["id"], today, t_today, m_today),
+                                "오늘 기록을", label="오늘 기록 지우기")
 
 
 # ---------- 잘못 넣은 기록 고치기 · 지우기 (기록 팝업·첨삭 대기·리포트에서 같이 씀) ----------
@@ -374,11 +378,11 @@ def _fix_fail(msg="저장하지 못했어요. 잠시 후 다시 눌러 주세요
     st.rerun()
 
 
-def _delete_buttons(scope, uid, do_delete, what):
+def _delete_buttons(scope, uid, do_delete, what, label="지우기"):
     """지우기는 한 번 더 확인하고 지운다 (잘못 눌러도 바로 사라지지 않게)."""
     ck = f"ops_fix_confirm_{scope}"
     if st.session_state.get(ck) != uid:
-        if st.button("지우기", icon=":material/delete:", key=f"ops_fix_del_{uid}", use_container_width=True):
+        if st.button(label, icon=":material/delete:", key=f"ops_fix_del_{uid}", use_container_width=True):
             st.session_state[ck] = uid
             st.rerun()
         return
@@ -391,23 +395,6 @@ def _delete_buttons(scope, uid, do_delete, what):
     if st.button("취소", key=f"ops_fix_no_{uid}", use_container_width=True):
         st.session_state.pop(ck, None)
         st.rerun()
-
-
-def _edit_day(aid, row, scope, uid):
-    att = _att(row)
-    c_att = st.pills("출결", ["출석", "결석", "출결 확인 전"], default=att if att != "미확인" else "출결 확인 전",
-                     key=f"ops_fix_att_{uid}")
-    rate = st.pills("플래너 달성", [100, 80, 60, 40, 20, 0], format_func=lambda v: f"{v}%",
-                    default=row.get("planner_rate") if row.get("planner_done") else None, key=f"ops_fix_rate_{uid}")
-    if st.button("고친 대로 저장", type="primary", key=f"ops_fix_save_{uid}", use_container_width=True):
-        if c_att in (None, "출결 확인 전") and rate is None:
-            ok = clear_day(row["student_id"], str(row["day"]))
-        else:
-            ok = upsert_day(aid, row["student_id"], str(row["day"]), _me(),
-                            status="결석" if c_att == "결석" else "등원", planner_done=rate is not None,
-                            planner_rate=rate, planner_by=_me() if rate is not None else "")
-        _fix_done("출결·플래너를 고쳤어요", scope) if ok else _fix_fail()
-    _delete_buttons(scope, uid, lambda: clear_day(row["student_id"], str(row["day"])), "그날 출결·플래너를")
 
 
 def _edit_test(t, scope, uid):
@@ -424,51 +411,101 @@ def _edit_test(t, scope, uid):
     _delete_buttons(scope, uid, lambda: delete_test(t["id"]), "이 테스트 기록을")
 
 
-def _edit_memo(m, scope, uid):
-    text = st.text_input("메모", value=m.get("text") or "", key=f"ops_fix_text_{uid}")
+def _wipe_day(sid, day, tlist, mlist):
+    """그날 이 학생 기록(출결·플래너·테스트·메모)을 모두 지운다."""
+    ok = clear_day(sid, day)
+    for t in tlist:
+        ok = delete_test(t["id"]) and ok
+    for m in mlist:
+        ok = delete_memo(m["id"]) and ok
+    return ok
+
+
+def _day_label(drow, tlist, mlist):
+    parts = []
+    if drow and _att(drow) != "미확인":
+        parts.append(_att(drow))
+    if drow and drow.get("planner_done"):
+        parts.append(f"플래너 {drow.get('planner_rate')}%")
+    if tlist:
+        t = tlist[0]
+        parts.append(f"{t.get('title') or '테스트'} {t.get('score') or ''}".strip())
+    if mlist:
+        parts.append(mlist[0].get("text") or "")
+    return " · ".join(p for p in parts if p) or "기록 없음"
+
+
+def _edit_whole_day(aid, sid, day, drow, tlist, mlist, scope, uid):
+    """그날 기록 하나를 통째로 고친다 (출결·플래너·테스트·메모가 한 기록)."""
+    drow = drow or {}
+    t0 = tlist[0] if tlist else {}
+    m0 = mlist[0] if mlist else {}
+    att = _att(drow) if drow else "미확인"
+    c_att = st.pills("출결", ["출석", "결석", "출결 확인 전"], default=att if att != "미확인" else "출결 확인 전",
+                     key=f"ops_fix_att_{uid}")
+    rate = st.pills("플래너 달성", [100, 80, 60, 40, 20, 0], format_func=lambda v: f"{v}%",
+                    default=drow.get("planner_rate") if drow.get("planner_done") else None, key=f"ops_fix_rate_{uid}")
+    c1, c2 = st.columns(2)
+    title = c1.text_input("테스트", value=t0.get("title") or "", key=f"ops_fix_title_{uid}")
+    score = c2.text_input("점수", value=t0.get("score") or "", key=f"ops_fix_score_{uid}")
+    wrong = st.text_input("틀린 문항", value=t0.get("wrong") or "", key=f"ops_fix_wrong_{uid}")
+    memo = st.text_input("메모", value=m0.get("text") or "", key=f"ops_fix_memo_{uid}")
     if st.button("고친 대로 저장", type="primary", key=f"ops_fix_save_{uid}", use_container_width=True):
-        ok = update_memo(m["id"], text) if text.strip() else delete_memo(m["id"])
-        _fix_done("메모를 고쳤어요" if text.strip() else "빈 메모라 지웠어요", scope) if ok else _fix_fail()
-    _delete_buttons(scope, uid, lambda: delete_memo(m["id"]), "이 메모를")
+        me = _me()
+        if c_att in (None, "출결 확인 전") and rate is None:
+            ok = clear_day(sid, day)
+        else:
+            ok = upsert_day(aid, sid, day, me, status="결석" if c_att == "결석" else "등원",
+                            planner_done=rate is not None, planner_rate=rate, planner_by=me if rate is not None else "")
+        # 예전에 여러 개 쌓인 것은 하나만 남기고 정리
+        for extra in tlist[1:]:
+            ok = delete_test(extra["id"]) and ok
+        for extra in mlist[1:]:
+            ok = delete_memo(extra["id"]) and ok
+        if title.strip() or score.strip() or wrong.strip():
+            keep_done = t0 and t0.get("status") == "done" and (t0.get("wrong") or "") == wrong.strip()
+            ok = add_test(aid, sid, day, title.strip() or "테스트", score.strip(), wrong.strip(),
+                          get_branding()["tutor_name"], "review" if wrong.strip() and not keep_done else "done",
+                          me) and ok
+        elif t0:
+            ok = delete_test(t0["id"]) and ok
+        if memo.strip():
+            ok = add_memo(aid, sid, day, memo, me) and ok
+        elif m0:
+            ok = delete_memo(m0["id"]) and ok
+        _fix_done("그날 기록을 고쳤어요", scope) if ok else _fix_fail()
+    _delete_buttons(scope, uid, lambda: _wipe_day(sid, day, tlist, mlist), "그날 기록을", label="그날 기록 지우기")
 
 
 def _fix_records(aid, drows, trows, mrows, scope, show_day=True):
-    """이 학생 기록을 눌러서 고치거나 지운다. drows/trows/mrows는 한 학생 것만."""
+    """한 학생의 기록을 날짜별로 하나씩 보여 주고, 눌러서 통째로 고치거나 지운다."""
+    def newest(rows, col):
+        return sorted(rows, key=lambda r: str(r.get(col) or ""), reverse=True)
+    days = sorted({str(r["day"]) for r in list(drows) + list(trows) + list(mrows)})
     items = []
-    for r in drows:
-        if _att(r) == "미확인" and not r.get("planner_done"):
+    for day in days:
+        drow = next((r for r in drows if str(r["day"]) == day), None)
+        tl = newest([t for t in trows if str(t["day"]) == day], "started_at")
+        ml = newest([m for m in mrows if str(m["day"]) == day], "created_at")
+        if not tl and not ml and (not drow or (_att(drow) == "미확인" and not drow.get("planner_done"))):
             continue
-        txt = _att(r) + (f" · 플래너 {r.get('planner_rate')}%" if r.get("planner_done") else "")
-        items.append(("출결", str(r["day"]), f"day{r['student_id']}{r['day']}", txt, r))
-    for t in trows:
-        txt = f"{t.get('title') or '테스트'} {t.get('score') or ''}".strip() + \
-            (f" · 틀린 {t['wrong']}" if t.get("wrong") else "")
-        items.append(("테스트", str(t["day"]), f"t{t['id']}", txt, t))
-    for m in mrows:
-        items.append(("메모", str(m["day"]), f"m{m['id']}", m.get("text") or "", m))
+        sid = (drow or (tl[0] if tl else ml[0]))["student_id"]
+        items.append((day, sid, drow, tl, ml))
     if not items:
         st.caption("고칠 기록이 없어요.")
         return
-    items.sort(key=lambda x: x[1])
 
     def name(i):
-        kind, day, _, txt, _ = items[i]
-        wd = f"{WEEK[datetime.fromisoformat(day).weekday()]} " if show_day else ""
-        txt = txt if len(txt) <= 22 else txt[:21] + "…"
-        return f"{wd}{kind} · {txt}"
-    pick = st.pills("고칠 기록을 누르세요", list(range(len(items))), format_func=name,
+        day, _, drow, tl, ml = items[i]
+        txt = _day_label(drow, tl, ml)
+        txt = txt if len(txt) <= 26 else txt[:25] + "…"
+        return f"{WEEK[datetime.fromisoformat(day).weekday()]} · {txt}" if show_day else txt
+    pick = st.pills("고칠 날을 누르세요", list(range(len(items))), format_func=name,
                     key=f"ops_fix_pick_{scope}_{st.session_state.get(f'ops_fix_ver_{scope}', 0)}")
     if pick is None:
         return
-    kind, _, uid, _, row = items[pick]
-    uid = f"{scope}_{uid}"
-    if kind == "출결":
-        _edit_day(aid, row, scope, uid)
-    elif kind == "테스트":
-        _edit_test(row, scope, uid)
-    else:
-        _edit_memo(row, scope, uid)
-
+    day, sid, drow, tl, ml = items[pick]
+    _edit_whole_day(aid, sid, day, drow, tl, ml, scope, f"{scope}_{day}")
 
 # ---------- ② 첨삭 대기: 조교가 넘긴 것 (날짜 상관없이 안 끝난 것) ----------
 def _waiting(aid, students, waiting, today):
@@ -570,7 +607,7 @@ def _report(aid, students, days, today):
         wd = WEEK[datetime.fromisoformat(str(day)).weekday()] if day else ""
         st.markdown(f"**{wd}** {text}  \n:gray[{who}]")
 
-    with st.expander("이 주 기록 고치기 · 지우기 (잘못 넣었거나 두 번 들어간 것)", icon=":material/edit:"):
+    with st.expander("이 주 기록 고치기 · 지우기 (하루에 기록 하나)", icon=":material/edit:"):
         _fix_records(aid, drows, trows, mrows, f"p{sid}{s_iso}")
 
     key = f"ops_rep_text_{sid}_{s_iso}"
