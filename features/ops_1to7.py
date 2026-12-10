@@ -2,6 +2,7 @@
 
 누가 어디 있는지는 눈에 보이니까, 눈에 안 보이는 것만 남겼다.
   기록     : 학생 누르고 플래너 달성·테스트 점수·한 줄 메모 중 필요한 것만 (이번 주 흐름도 같이 보임)
+             학생 카드에 오늘 기록한 사람 이름도 같이 보임
   첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
@@ -230,6 +231,13 @@ def _summary(d, tests, memos):
     return " · ".join(bits)
 
 
+def _who(d, tests, memos):
+    """오늘 이 학생 기록을 남긴 사람들 (출결·플래너·테스트·메모, 겹치면 한 번만). 예: '김민지, 다혜T'"""
+    names = [d.get("updated_by"), d.get("planner_by")] + [t.get("created_by") for t in tests] + \
+        [m.get("author") for m in memos]
+    return ", ".join(dict.fromkeys(n for n in names if n))
+
+
 def _att(d):
     """그날 출결: 출석 / 결석 / 미확인 (기록을 하나라도 남기면 출석으로 본다)."""
     if not d or d.get("status") in (None, "", "미등원"):
@@ -284,6 +292,9 @@ def _record(aid, students, days, today):
         summ = _summary(d, t_today, m_today)
         done = bool(summ)
         line = {"결석": "결석", "미확인": "출결 확인 전"}.get(att) or (summ if done else "출석 · 아직 기록 없음")
+        who = _who(d, t_today, m_today)
+        if who and att != "미확인":
+            line += f" · {who}"
         icon = {"결석": "person_off", "미확인": "pending"}.get(att, "task_alt" if done else "how_to_reg")
         tone = {"결석": "_alt", "미확인": "_amber"}.get(att, "")
         with st.popover(f"**{s['name']}** {s.get('grade', '')}  \n{line}", icon=f":material/{icon}:",
