@@ -1,6 +1,6 @@
 """👥 1to7 계정 — 선생님·조교 아이디를 1to7 안에서 바로 만들고, 카톡으로 보낼 안내 글까지.
 
-  계정     : 총괄 관리자만. 이름·아이디·역할(선생님/조교) → 임시 비밀번호 + 카톡 안내 글 복사
+  계정     : 선생님·총괄 관리자 (조교는 X). 자기 학원 계정만. 이름·아이디·역할(선생님/조교) → 임시 비밀번호 + 카톡 안내 글 복사
   내 비밀번호 : 선생님·조교가 임시 비밀번호를 자기 것으로 바꾸기
   사용법    : 처음 쓰는 사람용 짧은 설명 (역할마다 다르게)
 
@@ -80,9 +80,9 @@ def _last_login(t):
 
 
 def render_accounts(aid):
-    """총괄 관리자만: 선생님·조교 계정 만들기 / 비밀번호 새로 / 역할 바꾸기 / 정지."""
-    if not is_owner():
-        st.info("계정은 총괄 관리자만 관리할 수 있어요.")
+    """선생님·총괄 관리자: 우리 학원 선생님·조교 계정 만들기 / 비밀번호 새로 / 역할 바꾸기 / 정지. 조교는 못 들어옴."""
+    if is_assistant():
+        st.info("계정은 선생님만 관리할 수 있어요.")
         return
     if not aid:
         st.error("학원 정보를 찾지 못했어요. PROOV 설정에서 학원을 먼저 만들어 주세요.")
@@ -135,6 +135,9 @@ def render_accounts(aid):
                 else:
                     st.session_state["ops_flash"] = ("error", "비밀번호를 새로 만들지 못했어요.")
                 st.rerun()
+            if str(t["id"]) == str(st.session_state.get("teacher_id")):
+                st.caption("내 계정이에요. 비밀번호는 맨 아래 '내 비밀번호 바꾸기'에서 바꿔요.")
+                continue
             other = "teacher" if role == "assistant" else "assistant"
             if roles_enabled() and st.button(f"{ROLES[other]}(으)로 바꾸기", icon=":material/swap_horiz:",
                                              key=f"ops_acc_role_{t['id']}", use_container_width=True):

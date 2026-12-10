@@ -5,7 +5,7 @@
   첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
-  계정     : 선생님·조교 아이디 만들기 (총괄 관리자만) — features/ops_accounts.py
+  계정     : 선생님·조교 아이디 만들기 (선생님·총괄, 조교는 X) — features/ops_accounts.py
 조교 계정은 기록·첨삭 대기·명단 보기만.
 """
 import html
@@ -21,7 +21,7 @@ from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, days_between, delete_memo, delete_test,
                          hide_student, list_students, memos_between, memos_on_day, set_grade, tests_between,
                          tests_waiting, update_test, upsert_day)
-from core.teachers import is_assistant, is_owner
+from core.teachers import is_assistant
 from core.ui import get_response_text, render_page_header
 from features.ops_accounts import render_accounts
 
@@ -169,11 +169,9 @@ NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대
 
 
 def _nav():
-    """역할별 메뉴: 조교는 리포트·계정 없음, 계정은 총괄 관리자만."""
+    """역할별 메뉴: 조교는 리포트·계정 없음. 선생님·총괄은 전부."""
     if is_assistant():
         return [n for n in NAV if n[0] not in ("리포트", "계정")]
-    if not is_owner():
-        return [n for n in NAV if n[0] != "계정"]
     return NAV
 
 
