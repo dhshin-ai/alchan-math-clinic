@@ -22,7 +22,7 @@ from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, days_between, delete_memo, delete_test,
                          hide_student, list_students, memos_between, memos_on_day, set_grade, tests_between,
                          tests_waiting, update_test, upsert_day)
-from core.teachers import is_assistant
+from core.teachers import is_assistant, is_owner, list_teachers
 from core.ui import get_response_text, render_page_header
 from features.ops_accounts import render_accounts
 
@@ -36,6 +36,24 @@ WEEK = "월화수목금토일"
 def _me():
     name = st.session_state.get("teacher_name") or ""
     return get_branding()["tutor_name"] if name in ("", "총괄 관리자") else name
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def _teachers(aid):
+    """첨삭 담당으로 고를 수 있는 사람: 이 학원의 '선생님' 계정 (조교·정지 계정 빼고) 이름."""
+    return [t.get("display_name") or t["login_id"] for t in list_teachers(aid)
+            if t.get("is_active") and (t.get("role") or "teacher") == "teacher"]
+
+
+def _sees_only_mine():
+    """선생님 계정은 첨삭 대기를 기본으로 '내 첨삭'만. 조교·총괄은 전체."""
+    return not is_assistant() and not is_owner()
+
+
+def _is_mine(t, me, names):
+    """내 담당이거나 담당이 정해지지 않은 것 (담당 미정 = 모두에게)."""
+    who = (t.get("teacher") or "").strip()
+    return who == me or who not in names
 
 
 def _today():
@@ -184,17 +202,20 @@ def render_ops():
     today = _today().isoformat()
     days = day_rows(aid, today)
     waiting = [t for t in tests_waiting(aid) if t.get("student_id") in {s["id"] for s in students}]
+    names = _teachers(aid)
+    mine_n = len([t for t in waiting if _is_mine(t, _me(), names)]) if _sees_only_mine() else len(waiting)
     now = datetime.now(KST)
     render_page_header("dashboard", f"{get_branding()['academy_name']} 1to7", f"{now.month}월 {now.day}일 ({WEEK[now.weekday()]}) · {_me()}")
     att = [_att(days.get(s["id"])) for s in students]
     _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
-            (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (len(waiting), "첨삭 대기", bool(waiting))])
+            (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (mine_n, "내 첨삭 대기" if _sees_only_mine() else "첨삭 대기", bool(mine_n))])
 
     nav = _nav()
     if st.session_state.get("ops_tab") not in [n[0] for n in nav]:
         st.session_state["ops_tab"] = "기록" if students else "명단"
     tab = st.session_state["ops_tab"]
-    subs = {"첨삭 대기": f"{len(waiting)}건 기다리는 중" if waiting else "기다리는 것 없음",
+    subs = {"첨삭 대기": (f"내 것 {mine_n}건" if _sees_only_mine() else f"{mine_n}건 기다리는 중")
+                      if mine_n else ("내 것 없음" if _sees_only_mine() else "기다리는 것 없음"),
             "명단": f"{len(students)}명"}
     grid = [c for _ in range((len(nav) + 1) // 2) for c in st.columns(2)]
     for col, (name, icon, sub) in zip(grid, nav):
@@ -276,7 +297,6 @@ def _record(aid, students, days, today):
     start = (_today() - timedelta(days=_today().weekday())).isoformat()
     week_tests = tests_between(aid, start, today)
     week_days = days_between(aid, start, today)
-    tutor = get_branding()["tutor_name"]
     today_memos = memos_on_day(aid, today)
     for s in students:
         if pick in ("중등", "고등") and not s.get("grade", "").startswith(pick[0]):
@@ -309,6 +329,11 @@ def _record(aid, students, days, today):
                 st.caption("이번 주: " + " · ".join(hist))
             # 하루에 한 기록: 오늘 저장한 게 있으면 그 값이 채워진 채로 열리고, 저장하면 그 기록을 고친다
             t0 = t_today[0] if t_today else {}
+            names = _teachers(aid)
+            past = [t.get("teacher") for t in sorted((t for t in week_tests if t["student_id"] == s["id"]),
+                                                       key=lambda t: str(t.get("day")), reverse=True)]
+            t_def = next((n for n in [t0.get("teacher")] + past if n in names), None) or \
+                (names[0] if len(names) == 1 else None)
             m_parts = [p.strip() for p in (m_today[0].get("text") or "").split("·")] if m_today else []
             m_tags = [p for p in m_parts if p in MEMO_TAGS]
             m_extra = " · ".join(p for p in m_parts if p and p not in MEMO_TAGS)
@@ -316,6 +341,9 @@ def _record(aid, students, days, today):
                             m_today[0].get("text") if m_today else ""))) % 10**8
             if d or t_today or m_today:
                 st.caption("오늘 기록이 이미 있어요. 바꿀 것만 고치고 저장하면 오늘 기록이 바뀌어요 (새로 쌓이지 않아요).")
+            if len(t_today) > 1:
+                st.caption(f"오늘 첨삭 기록이 {len(t_today)}개예요 (선생님별). 여기서는 첫 번째만 고치고, "
+                           "나머지는 '첨삭 대기'나 리포트의 기록 고치기에서 고쳐요.")
             with st.form(f"ops_rec_{s['id']}", border=False):
                 att_pick = st.pills("출결", ["출석", "결석"], default=None if att == "미확인" else att,
                                     key=f"ops_att_{s['id']}_{att}")
@@ -329,6 +357,8 @@ def _record(aid, students, days, today):
                                       key=f"ops_score_{s['id']}_{ver}")
                 wrong = st.text_input("틀린 문항 (선생님 첨삭이 필요하면)", value=t0.get("wrong") or "",
                                       placeholder="예: 3, 7, 9", key=f"ops_wrong_{s['id']}_{ver}")
+                pick = st.pills("누구에게 첨삭 (틀린 문항이 있으면)", names, default=t_def,
+                                key=f"ops_tch_{s['id']}_{ver}") if names else None
                 tags = st.pills("메모 (눌러서 여러 개)", MEMO_TAGS, selection_mode="multi", default=m_tags,
                                 key=f"ops_tags_{s['id']}_{ver}")
                 extra = st.text_input("더 적을 게 있으면", value=m_extra, placeholder="예: 다음 주 인수분해 보충",
@@ -349,9 +379,6 @@ def _record(aid, students, days, today):
                     elif not d and att_pick != "결석" and (title.strip() or score.strip() or wrong.strip()
                                                          or tags or extra.strip()):
                         results.append(upsert_day(aid, s["id"], today, me, status="등원"))  # 기록이 있으면 출석
-                    # 예전에 같은 날 여러 개 쌓인 것은 하나만 남기고 정리
-                    for extra_row in t_today[1:]:
-                        results.append(delete_test(extra_row["id"]))
                     for extra_row in m_today[1:]:
                         results.append(delete_memo(extra_row["id"]))
                     # 틀린 문항만 적어도 첨삭 대기로 넘어가게 (테스트 이름·점수는 없어도 됨)
@@ -359,12 +386,16 @@ def _record(aid, students, days, today):
                         need = bool(wrong.strip())
                         # 이미 첨삭 끝낸 기록을 틀린 문항 그대로 다시 저장하면 첨삭 끝 상태 유지
                         keep_done = t0 and t0.get("status") == "done" and (t0.get("wrong") or "") == wrong.strip()
-                        changed = not t0 or (t0.get("title"), t0.get("score"), t0.get("wrong")) != \
-                            (title.strip() or "테스트", score.strip(), wrong.strip())
+                        tch = (pick or "") if need else (t0.get("teacher") or "")
+                        keep_done = keep_done and (t0.get("teacher") or "") == tch
+                        changed = not t0 or (t0.get("title"), t0.get("score"), t0.get("wrong"), t0.get("teacher") or "") \
+                            != (title.strip() or "테스트", score.strip(), wrong.strip(), tch)
                         results.append(add_test(aid, s["id"], today, title.strip() or "테스트", score.strip(),
-                                                wrong.strip(), tutor, "review" if need and not keep_done else "done", me))
+                                                wrong.strip(), tch, "review" if need and not keep_done else "done", me,
+                                                test_id=t0.get("id")))
                         if changed:
-                            done.append("테스트 고침" if t0 else "첨삭 대기로 넘김" if need else "테스트")
+                            done.append("테스트 고침" if t0 else (f"{tch} 첨삭 대기로 넘김" if tch else
+                                                              "첨삭 대기로 넘김 (담당 미정)") if need else "테스트")
                     elif t0:
                         results.append(delete_test(t0["id"]))
                         done.append("테스트 지움")
@@ -424,15 +455,19 @@ def _delete_buttons(scope, uid, do_delete, what, label="지우기"):
         st.rerun()
 
 
-def _edit_test(t, scope, uid):
+def _edit_test(t, scope, uid, names=None):
     c1, c2 = st.columns(2)
     title = c1.text_input("테스트", value=t.get("title") or "", key=f"ops_fix_title_{uid}")
     score = c2.text_input("점수", value=t.get("score") or "", key=f"ops_fix_score_{uid}")
     wrong = st.text_input("틀린 문항", value=t.get("wrong") or "", key=f"ops_fix_wrong_{uid}")
     state = st.pills("첨삭", ["첨삭 대기", "첨삭 끝"], default="첨삭 대기" if t.get("status") == "review" else "첨삭 끝",
                      key=f"ops_fix_state_{uid}") if wrong.strip() else "첨삭 끝"
+    names = names if names is not None else _teachers(t.get("academy_id"))
+    cur = t.get("teacher") if t.get("teacher") in names else None
+    tch = st.pills("누구에게 첨삭", names, default=cur, key=f"ops_fix_tch_{uid}") if names and wrong.strip() else cur
     if st.button("고친 대로 저장", type="primary", key=f"ops_fix_save_{uid}", use_container_width=True):
         ok = update_test(t["id"], title=title.strip() or "테스트", score=score.strip(), wrong=wrong.strip(),
+                         teacher=tch or (t.get("teacher") or ""),
                          status="review" if state == "첨삭 대기" and wrong.strip() else "done")
         _fix_done("테스트 기록을 고쳤어요", scope) if ok else _fix_fail()
     _delete_buttons(scope, uid, lambda: delete_test(t["id"]), "이 테스트 기록을")
@@ -537,6 +572,7 @@ def _fix_records(aid, drows, trows, mrows, scope, show_day=True):
 # ---------- ② 첨삭 대기: 조교가 넘긴 것 (날짜 상관없이 안 끝난 것) ----------
 def _waiting(aid, students, waiting, today):
     by_id = {s["id"]: s for s in students}
+    names, me = _teachers(aid), _me()
     with st.expander("첨삭할 학생 넘기기", icon=":material/person_add:", expanded=not waiting):
         with st.form("ops_send_review", border=False, clear_on_submit=True):
             sid = st.selectbox("학생", list(by_id), format_func=lambda i: f"{by_id[i]['name']} {by_id[i].get('grade', '')}")
@@ -544,25 +580,44 @@ def _waiting(aid, students, waiting, today):
             title = c1.text_input("테스트·숙제", placeholder="예: 개념원리 p.84")
             score = c2.text_input("점수 (있으면)", placeholder="예: 7/10")
             wrong = st.text_input("틀린 문항", placeholder="예: 3, 7, 9")
+            pick = st.pills("누구에게", names, default=names[0] if len(names) == 1 else None) if names else None
             if st.form_submit_button("첨삭 대기로 넘기기", type="primary", use_container_width=True):
                 if not wrong.strip():
                     st.session_state["ops_flash"] = ("error", "틀린 문항을 적어 주세요.")
+                elif names and not pick:
+                    st.session_state["ops_flash"] = ("error", "누구에게 첨삭 받을지 골라 주세요.")
                 elif add_test(aid, sid, today, title.strip() or "테스트", score.strip(), wrong.strip(),
-                              get_branding()["tutor_name"], "review", _me()):
-                    st.session_state["ops_flash"] = ("ok", f"{by_id[sid]['name']} 첨삭 대기로 넘겼어요")
+                              pick or "", "review", me):
+                    st.session_state["ops_flash"] = ("ok", f"{by_id[sid]['name']} → {pick or '담당 미정'} 첨삭 대기로 넘겼어요")
                 else:
-                    st.session_state["ops_flash"] = ("error", "저장하지 못했어요. 잠시 후 다시 눌러 주세요.")
+                    st.session_state["ops_flash"] = ("error", "저장하지 못했어요. 같은 날 같은 선생님 첨삭이 이미 있으면 "
+                                                              "그 기록을 고쳐 주세요.")
                 st.rerun()
-    if not waiting:
-        st.success("첨삭 기다리는 학생이 없어요.")
+    if _sees_only_mine():
+        view = st.segmented_control("보기", ["내 첨삭", "전체"], default="내 첨삭", key="ops_wait_view",
+                                    label_visibility="collapsed") or "내 첨삭"
+    else:
+        view = st.segmented_control("보기", ["전체"] + names, default="전체", key="ops_wait_view_all",
+                                    label_visibility="collapsed") or "전체"
+    if view == "내 첨삭":
+        shown = [t for t in waiting if _is_mine(t, me, names)]
+    elif view == "전체":
+        shown = waiting
+    else:
+        shown = [t for t in waiting if (t.get("teacher") or "") == view]
+    if not shown:
+        st.success("첨삭 기다리는 학생이 없어요." if view != "내 첨삭" else
+                   "내 첨삭 대기가 없어요." + (f" (다른 선생님 것 {len(waiting)}건은 '전체'에서)" if waiting else ""))
         return
-    for t in waiting:
+    for t in shown:
         s = by_id[t["student_id"]]
+        who = (t.get("teacher") or "").strip()
+        to = f"→ {who}" if who in names else "담당 미정"
         with st.container(border=True, key=f"ops_surface_w{t['id']}"):
             st.markdown(f"**{html.escape(s['name'])}** {html.escape(s.get('grade', ''))} · {html.escape(t.get('title') or '')}"
                         f"  **{html.escape(t.get('score') or '')}**  \n"
                         f"<span class='ops-red'>틀린 문항 {html.escape(t.get('wrong') or '-')}</span> · {_wait_text(t)} · "
-                        f"{html.escape(t.get('created_by') or '')} 채점", unsafe_allow_html=True)
+                        f"{html.escape(t.get('created_by') or '')} 채점 · **{html.escape(to)}**", unsafe_allow_html=True)
             if st.button("첨삭 끝", icon=":material/check:", type="primary", key=f"ops_rev_{t['id']}",
                          use_container_width=True):
                 update_test(t["id"], status="done")
@@ -573,8 +628,9 @@ def _waiting(aid, students, waiting, today):
                 st.rerun()
             fk = f"ops_wfix_{t['id']}"
             if st.session_state.get(fk):
-                _edit_test(t, f"w{t['id']}", f"w{t['id']}")
-            elif st.button("고치기 · 지우기", icon=":material/edit:", key=f"{fk}_btn", use_container_width=True):
+                _edit_test(t, f"w{t['id']}", f"w{t['id']}", names)
+            elif st.button("고치기 · 다른 선생님께 · 지우기", icon=":material/edit:", key=f"{fk}_btn",
+                           use_container_width=True):
                 st.session_state[fk] = True
                 st.rerun()
 

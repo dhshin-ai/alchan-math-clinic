@@ -175,15 +175,20 @@ def memos_between(academy_id, start_iso, end_iso, student_id):
         return []
 
 
-def add_test(academy_id, student_id, day_iso, title, score, wrong, teacher, status, by):
+def add_test(academy_id, student_id, day_iso, title, score, wrong, teacher, status, by, test_id=None):
     """기록 화면에서 바로 넣는 테스트 결과. status: 'review'(선생님 첨삭 필요) / 'done'.
-    학생 한 명당 하루에 테스트 기록 하나: 이미 있으면 새로 넣지 않고 그 기록을 고친다."""
+    teacher: 첨삭 담당 선생님 이름 ('' = 담당 미정, 모두에게 보임).
+    test_id를 주면 그 기록을 고친다 (담당 선생님을 바꿀 때도). 아니면 학생+날짜+담당 선생님마다 하나 (016)."""
+    teacher = (teacher or "").strip()
     try:
-        same = supabase.table("ops_tests").select("id").eq("student_id", student_id).eq("day", day_iso) \
-            .order("started_at", desc=True).execute().data
-        if same:
+        if not test_id:
+            same = supabase.table("ops_tests").select("id").eq("student_id", student_id).eq("day", day_iso) \
+                .eq("teacher", teacher).order("started_at", desc=True).execute().data
+            test_id = same[0]["id"] if same else None
+        if test_id:
             supabase.table("ops_tests").update({"title": title, "score": score, "wrong": wrong, "status": status,
-                                                "updated_at": _now()}).eq("id", same[0]["id"]).execute()
+                                                "teacher": teacher, "updated_at": _now()}) \
+                .eq("id", test_id).execute()
             return True
         supabase.table("ops_tests").insert({
             "academy_id": academy_id, "student_id": student_id, "day": day_iso, "title": title,
