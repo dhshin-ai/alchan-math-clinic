@@ -6,7 +6,7 @@
   첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
-  지금     : 학년별로 수업·특강·자습·테스트… + 교실 (맨 위, 여러 학년 한 번에)
+  지금     : 학년별로 수업·특강·자습·테스트… + 교실, 오늘 시간표 (메뉴 하나, 여러 학년 한 번에)
   계정     : 선생님·조교 아이디 만들기 (선생님·총괄, 조교는 X) — features/ops_accounts.py
 조교 계정은 기록·첨삭 대기·명단 보기만.
 """
@@ -24,7 +24,7 @@ from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, 
                          grade_status_all, hide_student, list_students, memos_between, memos_on_day, set_grade,
                          set_grade_status, tests_between, tests_waiting, update_test, upsert_day)
 from core.teachers import is_assistant, is_owner, list_teachers
-from features.ops_timetable import clock, label, now_slot, plan_name
+from features.ops_timetable import TIMETABLE, clock, label, now_slot, plan_name
 from core.ui import get_response_text, render_page_header
 from features.ops_accounts import render_accounts
 
@@ -185,7 +185,7 @@ def theme_picker():
         st.rerun()
 
 
-NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
+NAV = [("지금", "schedule", "학년별 어디서 뭐 하는지"), ("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
        ("리포트", "forum", "학부모 카톡 글"), ("명단", "groups", ""), ("계정", "badge", "선생님 · 조교 아이디")]
 
 
@@ -211,7 +211,6 @@ def render_ops():
     att = [_att(days.get(s["id"])) for s in students]
     _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
             (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (mine_n, "내 첨삭 대기" if _sees_only_mine() else "첨삭 대기", bool(mine_n))])
-    _grade_board(aid, students, today)
 
     nav = _nav()
     if st.session_state.get("ops_tab") not in [n[0] for n in nav]:
@@ -238,6 +237,9 @@ def render_ops():
         st.info("명단에 학생이 아직 없어요. " + ("선생님께 명단 등록을 부탁해 주세요." if is_assistant()
                                            else "먼저 '명단'에서 1to7 학생을 등록해 주세요."))
         return
+    if tab == "지금":
+        _grade_board(aid, students, today)
+        return
     if tab == "첨삭 대기":
         _waiting(aid, students, waiting, today)
     else:
@@ -261,7 +263,7 @@ def _grade_board(aid, students, today):
         st.caption("학년별 '지금' 판을 쓰려면 Supabase에서 migrations/017_ops_grade_status.sql을 한 번 실행해 주세요.")
         return
     now = datetime.now(KST)
-    st.markdown("**지금**")
+    st.markdown(f"**지금** · {now.hour - 12 if now.hour > 12 else now.hour}:{now.minute:02d} 기준")
     cols = [c for _ in range((len(grades) + 1) // 2) for c in st.columns(2)]
     for col, g in zip(cols, grades):
         r = status.get(g) or {}
@@ -336,6 +338,92 @@ def _grade_board(aid, students, today):
                         else:
                             st.session_state["ops_flash"] = ("error", "저장하지 못했어요. 잠시 후 다시 눌러 주세요.")
                     st.rerun()
+
+    _today_tables(grades, now)
+
+
+TT_CSS = """
+<style>
+.stApp table.ops-tt{border-collapse:separate !important;border-spacing:3px !important;width:100%;font-size:0.72rem;line-height:1.25;
+  table-layout:fixed;border:0 !important;margin:0 !important;background:transparent !important}
+.stApp table.ops-tt tr,.stApp table.ops-tt thead,.stApp table.ops-tt tbody{background:transparent !important;border:0 !important}
+.stApp table.ops-tt th{border:0 !important;background:transparent !important}
+.stApp table.ops-tt col.tc{width:2.4rem}
+.stApp table.ops-tt th{font-weight:700;color:var(--ops-ink,var(--c-ink)) !important;padding:0.15rem 0 0.35rem;text-align:center}
+.stApp table.ops-tt th small{display:block;font-weight:400;color:var(--ops-mut,var(--c-muted)) !important;font-size:0.66rem}
+.stApp table.ops-tt td{border-radius:10px;padding:0.32rem 0.05rem;text-align:center;vertical-align:middle;word-break:keep-all;
+  background:#F7F9FF !important;border:1px solid #C5D1F5 !important;color:var(--ops-ink,var(--c-ink)) !important}
+.stApp table.ops-tt td.t{background:transparent !important;border:0 !important;color:var(--ops-mut,var(--c-muted)) !important;text-align:right;padding-right:0.3rem;font-weight:500}
+.stApp table.ops-tt td.k-수업{font-weight:700}
+.stApp table.ops-tt td.k-특강{font-weight:700;color:var(--c-teal) !important}
+.stApp table.ops-tt td.k-테스트{font-weight:700;color:var(--ops-coral,#D92D20) !important}
+.stApp table.ops-tt td.k-자습{color:var(--ops-mut,var(--c-muted)) !important}
+.stApp table.ops-tt td.k-쉬는,.stApp table.ops-tt td.k-하원,.stApp table.ops-tt td.e{background:transparent !important;border:1px dashed #C5D1F5 !important;color:#8A93B8 !important}
+.stApp table.ops-tt td.now{background:var(--c-teal) !important;border-color:var(--c-teal) !important;color:#FFFFFF !important}
+.stApp table.ops-tt tr.now td.t{color:var(--c-teal) !important;font-weight:700}
+</style>
+"""
+
+
+def _short(act, subj):
+    """표 칸용 짧은 이름: 수학 / 영어특강 / 테스트 / 영어평가 / 휴식."""
+    if act == "수업":
+        return subj or "수업"
+    if act == "특강":
+        return f"{subj}특강"
+    if act == "테스트":
+        return subj.replace(" 주간평가", "평가") if "주간평가" in subj else "테스트"
+    return {"쉬는 시간": "휴식"}.get(act, act)
+
+
+def _today_tables(grades, now):
+    """오늘 전체 학년 시간표를 한 표로 (가로: 학년, 세로: 시각). 기존 연한 파랑 판·알약 칸 스타일, 지금 칸은 파랑."""
+    wd = now.weekday()
+    cols = []
+    for g in grades:
+        p = plan_name(g)
+        if p and wd in TIMETABLE.get(p, {}) and all(c[1] != p for c in cols):
+            cols.append((g, p))
+    if not cols:
+        st.caption("오늘은 시간표가 없는 날이에요.")
+        return
+    days = {p: TIMETABLE[p][wd] for _, p in cols}
+    marks = sorted({start for d in days.values() for start, _ in d})
+    hhmm = f"{now.hour:02d}:{now.minute:02d}"
+
+    def slot_at(d, t):
+        k = max((i for i, (start, _) in enumerate(d) if start <= t), default=None)
+        return k
+
+    # 줄마다 학년별 칸 번호 → 같은 칸이 이어지면 rowspan으로 합침
+    grid = [[slot_at(days[p], t) for _, p in cols] for t in marks]
+    now_row = max((r for r, t in enumerate(marks) if t <= hhmm), default=None)
+    if now_row is not None and marks[now_row] == marks[-1] and hhmm >= marks[-1]:
+        now_row = len(marks) - 1
+    head = "".join(f"<th>{html.escape(p)}<small>{html.escape(g)}</small></th>" for g, p in cols)
+    body = []
+    for r, t in enumerate(marks):
+        tds = [f'<td class="t">{clock(t)}</td>']
+        for c, (_, p) in enumerate(cols):
+            k = grid[r][c]
+            if r > 0 and grid[r - 1][c] == k:
+                continue  # 위 칸과 합쳐짐
+            span = 1
+            while r + span < len(marks) and grid[r + span][c] == k:
+                span += 1
+            if k is None:
+                tds.append(f'<td rowspan="{span}" class="e"></td>')
+                continue
+            act, subj = days[p][k][1]
+            is_now = now_row is not None and r <= now_row < r + span
+            cls = f"k-{act.split()[0]}" + (" now" if is_now else "")
+            tds.append(f'<td rowspan="{span}" class="{cls}">{html.escape(_short(act, subj))}</td>')
+        body.append(f'<tr class="{"now" if r == now_row else ""}">' + "".join(tds) + "</tr>")
+    st.markdown(f"**오늘 시간표** ({WEEK[wd]})")
+    with st.container(border=True, key="ops_surface_tt"):
+        st.caption("파란 칸이 지금 · 굵은 글씨 수업 · 파란 글씨 특강")
+        st.markdown(TT_CSS + '<table class="ops-tt"><colgroup><col class="tc"></colgroup><thead><tr><th></th>' + head +
+                    "</tr></thead><tbody>" + "".join(body) + "</tbody></table>", unsafe_allow_html=True)
 
 
 # ---------- ① 기록: 학생 누르고 플래너·테스트·메모 중 필요한 것만 ----------
