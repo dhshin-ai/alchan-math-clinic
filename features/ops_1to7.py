@@ -6,7 +6,7 @@
   첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
-  지금     : 학년별로 수업·특강·자습·테스트… + 교실 (맨 위, 여러 학년 한 번에)
+  지금     : 학년별로 수업·특강·자습·테스트… + 교실, 오늘 시간표 (메뉴 하나, 여러 학년 한 번에)
   계정     : 선생님·조교 아이디 만들기 (선생님·총괄, 조교는 X) — features/ops_accounts.py
 조교 계정은 기록·첨삭 대기·명단 보기만.
 """
@@ -24,7 +24,7 @@ from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, 
                          grade_status_all, hide_student, list_students, memos_between, memos_on_day, set_grade,
                          set_grade_status, tests_between, tests_waiting, update_test, upsert_day)
 from core.teachers import is_assistant, is_owner, list_teachers
-from features.ops_timetable import clock, label, now_slot, plan_name
+from features.ops_timetable import TIMETABLE, clock, label, now_slot, plan_name
 from core.ui import get_response_text, render_page_header
 from features.ops_accounts import render_accounts
 
@@ -185,7 +185,7 @@ def theme_picker():
         st.rerun()
 
 
-NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
+NAV = [("지금", "schedule", "학년별 어디서 뭐 하는지"), ("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
        ("리포트", "forum", "학부모 카톡 글"), ("명단", "groups", ""), ("계정", "badge", "선생님 · 조교 아이디")]
 
 
@@ -211,7 +211,6 @@ def render_ops():
     att = [_att(days.get(s["id"])) for s in students]
     _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
             (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (mine_n, "내 첨삭 대기" if _sees_only_mine() else "첨삭 대기", bool(mine_n))])
-    _grade_board(aid, students, today)
 
     nav = _nav()
     if st.session_state.get("ops_tab") not in [n[0] for n in nav]:
@@ -238,6 +237,9 @@ def render_ops():
         st.info("명단에 학생이 아직 없어요. " + ("선생님께 명단 등록을 부탁해 주세요." if is_assistant()
                                            else "먼저 '명단'에서 1to7 학생을 등록해 주세요."))
         return
+    if tab == "지금":
+        _grade_board(aid, students, today)
+        return
     if tab == "첨삭 대기":
         _waiting(aid, students, waiting, today)
     else:
@@ -261,7 +263,7 @@ def _grade_board(aid, students, today):
         st.caption("학년별 '지금' 판을 쓰려면 Supabase에서 migrations/017_ops_grade_status.sql을 한 번 실행해 주세요.")
         return
     now = datetime.now(KST)
-    st.markdown("**지금**")
+    st.markdown(f"**지금** · {now.hour - 12 if now.hour > 12 else now.hour}:{now.minute:02d} 기준")
     cols = [c for _ in range((len(grades) + 1) // 2) for c in st.columns(2)]
     for col, g in zip(cols, grades):
         r = status.get(g) or {}
@@ -336,6 +338,29 @@ def _grade_board(aid, students, today):
                         else:
                             st.session_state["ops_flash"] = ("error", "저장하지 못했어요. 잠시 후 다시 눌러 주세요.")
                     st.rerun()
+
+    _today_tables(grades, now)
+
+
+def _today_tables(grades, now):
+    """학년 누르면 오늘 시간표 전체 (지금 칸 굵게)."""
+    have = [g for g in grades if now_slot(g, now) is not None]
+    if not have:
+        st.caption("오늘은 시간표가 없는 날이에요.")
+        return
+    st.markdown(f"**오늘 시간표** ({WEEK[now.weekday()]})")
+    g = st.segmented_control("학년", have, default=have[0], key="ops_tt_grade", label_visibility="collapsed") or have[0]
+    day = TIMETABLE[plan_name(g)][now.weekday()]
+    hhmm = f"{now.hour:02d}:{now.minute:02d}"
+    rows = []
+    for k, (start, (act, subj)) in enumerate(day):
+        end = day[k + 1][0] if k + 1 < len(day) else None
+        on = start <= hhmm and (end is None or hhmm < end)
+        when = f"{clock(start)}~{clock(end)}" if end else clock(start)
+        text = label(act, subj)
+        rows.append(f"**▶ {when}  {text}**" if on else f"{when}  {text}")
+    with st.container(border=True, key="ops_surface_tt"):
+        st.markdown(f"{plan_name(g)}  \n" + "  \n".join(rows))
 
 
 # ---------- ① 기록: 학생 누르고 플래너·테스트·메모 중 필요한 것만 ----------
