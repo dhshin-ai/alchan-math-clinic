@@ -147,10 +147,12 @@ def add_memo(academy_id, student_id, day_iso, text, by):
     if not supabase or not str(text).strip():
         return False
     try:
-        # 같은 날 같은 학생에게 똑같은 메모가 이미 있으면 또 넣지 않는다 (여러 번 눌러도 한 번만)
+        # 학생 한 명당 하루에 메모 하나: 이미 있으면 새로 넣지 않고 그 메모를 고친다
         same = supabase.table("ops_memos").select("id").eq("student_id", student_id).eq("day", day_iso) \
-            .eq("text", str(text).strip()).execute().data
+            .order("id").execute().data
         if same:
+            supabase.table("ops_memos").update({"text": str(text).strip(), "author": by}) \
+                .eq("id", same[0]["id"]).execute()
             return True
         supabase.table("ops_memos").insert({
             "academy_id": academy_id, "student_id": student_id, "day": day_iso,
@@ -175,11 +177,13 @@ def memos_between(academy_id, start_iso, end_iso, student_id):
 
 def add_test(academy_id, student_id, day_iso, title, score, wrong, teacher, status, by):
     """기록 화면에서 바로 넣는 테스트 결과. status: 'review'(선생님 첨삭 필요) / 'done'.
-    같은 날 같은 학생·같은 이름·점수·틀린 문항이 이미 있으면 또 넣지 않는다."""
+    학생 한 명당 하루에 테스트 기록 하나: 이미 있으면 새로 넣지 않고 그 기록을 고친다."""
     try:
         same = supabase.table("ops_tests").select("id").eq("student_id", student_id).eq("day", day_iso) \
-            .eq("title", title).eq("score", score).eq("wrong", wrong).execute().data
+            .order("id").execute().data
         if same:
+            supabase.table("ops_tests").update({"title": title, "score": score, "wrong": wrong, "status": status,
+                                                "updated_at": _now()}).eq("id", same[0]["id"]).execute()
             return True
         supabase.table("ops_tests").insert({
             "academy_id": academy_id, "student_id": student_id, "day": day_iso, "title": title,
