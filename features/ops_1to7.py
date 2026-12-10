@@ -24,6 +24,7 @@ from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, 
                          grade_status_all, hide_student, list_students, memos_between, memos_on_day, set_grade,
                          set_grade_status, tests_between, tests_waiting, update_test, upsert_day)
 from core.teachers import is_assistant, is_owner, list_teachers
+from features.ops_timetable import clock, label, now_slot, plan_name
 from core.ui import get_response_text, render_page_header
 from features.ops_accounts import render_accounts
 
@@ -259,6 +260,7 @@ def _grade_board(aid, students, today):
     if status is None:
         st.caption("학년별 '지금' 판을 쓰려면 Supabase에서 migrations/017_ops_grade_status.sql을 한 번 실행해 주세요.")
         return
+    now = datetime.now(KST)
     st.markdown("**지금**")
     cols = [c for _ in range((len(grades) + 1) // 2) for c in st.columns(2)]
     for col, g in zip(cols, grades):
@@ -269,29 +271,55 @@ def _grade_board(aid, students, today):
             at = None
         live = bool(at and at.date().isoformat() == today and r.get("activity"))
         n = sum(1 for s in students if s.get("grade") == g)
-        if live:
-            bits = [r["activity"], r.get("room"), r.get("note"), f"{at.hour}:{at.minute:02d}부터"]
+        plan = plan_name(g)
+        slot = now_slot(g, now)
+        # 손으로 바꾼 게 있으면 다음 시간표 칸이 시작될 때까지 그게 우선
+        manual = live and (not slot or not slot["start"] or f"{at.hour:02d}:{at.minute:02d}" >= slot["start"])
+        if manual:
+            bits = [r["activity"], r.get("room"), r.get("note"), f"{at.hour}:{at.minute:02d}부터 · 직접"]
             line = " · ".join(b for b in bits if b)
+            act = r["activity"]
+        elif slot and slot["activity"]:
+            act = slot["activity"]
+            if act == "하원":
+                line = f"하원 · {clock(slot['start'])}"
+            else:
+                line = f"{label(act, slot['subj'])} · ~{clock(slot['end'])}" if slot["end"] else label(act, slot["subj"])
+                if slot["next"] and slot["next"] != "하원":
+                    line += f" → {slot['next']}"
+        elif slot:
+            act = ""
+            line = f"{clock(slot['end'])}부터 {slot['next']}"
         else:
+            act = ""
             line = "아직 안 정함"
-        act = r.get("activity") if live else ""
         icon = ACTIVITIES.get(act, "schedule")
         tone = "_amber" if act == "테스트" else "_alt" if act in ("", "하원") else ""
         pop_key = f"card_opsgrade_{GRADES.index(g) if g in GRADES else g}{tone}"
         if st.session_state.get("ops_close_grade") == g:
             st.session_state.pop("ops_close_grade")
             st.session_state[pop_key] = False
-        with col.popover(f"**{g}** {n}명  \n{line}", icon=f":material/{icon}:", use_container_width=True,
+        with col.popover(f"**{g}** {n}명{f' · {plan}' if plan and plan != g else ''}  \n{line}", icon=f":material/{icon}:", use_container_width=True,
                          key=pop_key, on_change="rerun"):
             st.button("닫기", icon=":material/close:", key=f"ops_gclose_{g}", type="tertiary",
                       on_click=_close_card, args=(pop_key,))
+            if manual and slot:
+                if st.button("시간표대로 돌리기", icon=":material/event_repeat:", key=f"ops_gauto_{g}",
+                             use_container_width=True):
+                    set_grade_status(aid, [g], "", "", "", _me())
+                    st.session_state["ops_flash"] = ("ok", f"{g}: 시간표대로 돌렸어요")
+                    st.session_state["ops_close_grade"] = g
+                    st.rerun()
+            elif slot:
+                st.caption(f"{plan} 시간표대로 바뀌는 중이에요. 바꾸면 다음 시간표 칸까지 직접 바꾼 게 보여요.")
             with st.form(f"ops_grade_{g}", border=False):
-                a = st.pills("지금 하는 것", list(ACTIVITIES), default=act or None, key=f"ops_gact_{g}")
-                room = st.pills("어디서", ROOMS, default=r.get("room") if live and r.get("room") in ROOMS else None,
+                a = st.pills("지금 하는 것", list(ACTIVITIES), default=r["activity"] if manual else None,
+                             key=f"ops_gact_{g}")
+                room = st.pills("어디서", ROOMS, default=r.get("room") if manual and r.get("room") in ROOMS else None,
                                 key=f"ops_groom_{g}")
-                room_etc = st.text_input("교실이 목록에 없으면", value=r.get("room") if live and r.get("room")
+                room_etc = st.text_input("교실이 목록에 없으면", value=r.get("room") if manual and r.get("room")
                                          and r.get("room") not in ROOMS else "", key=f"ops_groom_etc_{g}")
-                note = st.text_input("한 줄 (선택)", value=r.get("note") if live else "",
+                note = st.text_input("한 줄 (선택)", value=r.get("note") if manual else "",
                                      placeholder="예: 영어 단비T, 고2랑 같이", key=f"ops_gnote_{g}")
                 also = st.pills("같이 옮길 학년", [x for x in grades if x != g], selection_mode="multi",
                                 key=f"ops_galso_{g}")
