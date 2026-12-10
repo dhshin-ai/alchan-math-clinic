@@ -149,7 +149,7 @@ def add_memo(academy_id, student_id, day_iso, text, by):
     try:
         # 학생 한 명당 하루에 메모 하나: 이미 있으면 새로 넣지 않고 그 메모를 고친다
         same = supabase.table("ops_memos").select("id").eq("student_id", student_id).eq("day", day_iso) \
-            .order("id").execute().data
+            .order("created_at", desc=True).execute().data
         if same:
             supabase.table("ops_memos").update({"text": str(text).strip(), "author": by}) \
                 .eq("id", same[0]["id"]).execute()
@@ -180,7 +180,7 @@ def add_test(academy_id, student_id, day_iso, title, score, wrong, teacher, stat
     학생 한 명당 하루에 테스트 기록 하나: 이미 있으면 새로 넣지 않고 그 기록을 고친다."""
     try:
         same = supabase.table("ops_tests").select("id").eq("student_id", student_id).eq("day", day_iso) \
-            .order("id").execute().data
+            .order("started_at", desc=True).execute().data
         if same:
             supabase.table("ops_tests").update({"title": title, "score": score, "wrong": wrong, "status": status,
                                                 "updated_at": _now()}).eq("id", same[0]["id"]).execute()

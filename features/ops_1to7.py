@@ -258,8 +258,10 @@ def _record(aid, students, days, today):
         if pick in ("중등", "고등") and not s.get("grade", "").startswith(pick[0]):
             continue
         d = days.get(s["id"], {})
-        t_today = [t for t in week_tests if t["student_id"] == s["id"] and str(t.get("day")) == today]
-        m_today = today_memos.get(s["id"], [])
+        # 여러 개 쌓여 있던 날은 가장 최근 것이 '오늘 기록' (저장하면 그걸 고침)
+        t_today = sorted((t for t in week_tests if t["student_id"] == s["id"] and str(t.get("day")) == today),
+                         key=lambda t: str(t.get("started_at") or ""), reverse=True)
+        m_today = sorted(today_memos.get(s["id"], []), key=lambda m: str(m.get("created_at") or ""), reverse=True)
         att = _att(d)
         if (pick == "출결 확인 전" and att != "미확인") or (pick == "결석" and att != "결석"):
             continue
