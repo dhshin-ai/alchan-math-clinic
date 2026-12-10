@@ -262,3 +262,33 @@ def clear_day(student_id, day_iso):
     except Exception as e:
         print(f"[1to7] 출결 지우기 실패: {e!r}")
         return False
+
+
+# ---------- 학년별 지금 (017) ----------
+def grade_status_all(academy_id):
+    """{학년: row}. 테이블이 없으면(017 실행 전) None."""
+    if not supabase:
+        return {}
+    try:
+        rows = _acad(supabase.table("ops_grade_status").select("*"), academy_id).execute().data or []
+        return {r["grade"]: r for r in rows}
+    except Exception:
+        return None
+
+
+def set_grade_status(academy_id, grades, activity, room, note, by):
+    """여러 학년을 한 번에 같은 상태로."""
+    ok = True
+    for g in grades:
+        row = {"activity": activity, "room": room, "note": note, "updated_by": by, "updated_at": _now()}
+        try:
+            same = _acad(supabase.table("ops_grade_status").select("id"), academy_id).eq("grade", g).execute().data
+            if same:
+                supabase.table("ops_grade_status").update(row).eq("id", same[0]["id"]).execute()
+            else:
+                supabase.table("ops_grade_status").insert({"academy_id": academy_id, "grade": g, **row}).execute()
+        except Exception as e:
+            print(f"[1to7] 학년 상태 저장 실패: {e!r}")
+            ok = False
+    return ok
+

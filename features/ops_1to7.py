@@ -6,6 +6,7 @@
   첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
+  지금     : 학년별로 수업·특강·자습·테스트… + 교실 (맨 위, 여러 학년 한 번에)
   계정     : 선생님·조교 아이디 만들기 (선생님·총괄, 조교는 X) — features/ops_accounts.py
 조교 계정은 기록·첨삭 대기·명단 보기만.
 """
@@ -20,8 +21,8 @@ from core.academy import teacher_academy_id
 from core.branding import get_branding
 from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, days_between, delete_memo, delete_test,
-                         hide_student, list_students, memos_between, memos_on_day, set_grade, tests_between,
-                         tests_waiting, update_test, upsert_day)
+                         grade_status_all, hide_student, list_students, memos_between, memos_on_day, set_grade,
+                         set_grade_status, tests_between, tests_waiting, update_test, upsert_day)
 from core.teachers import is_assistant, is_owner, list_teachers
 from core.ui import get_response_text, render_page_header
 from features.ops_accounts import render_accounts
@@ -209,6 +210,7 @@ def render_ops():
     att = [_att(days.get(s["id"])) for s in students]
     _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
             (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (mine_n, "내 첨삭 대기" if _sees_only_mine() else "첨삭 대기", bool(mine_n))])
+    _grade_board(aid, students, today)
 
     nav = _nav()
     if st.session_state.get("ops_tab") not in [n[0] for n in nav]:
@@ -239,6 +241,73 @@ def render_ops():
         _waiting(aid, students, waiting, today)
     else:
         {"기록": _record, "리포트": _report, "명단": _roster}[tab](aid, students, days, today)
+
+
+# ---------- 지금: 학년별로 어디서 뭐 하는지 ----------
+ACTIVITIES = {"수업": "school", "특강": "auto_awesome", "자습": "menu_book", "테스트": "quiz",
+              "쉬는 시간": "coffee", "식사": "restaurant", "하원": "home"}
+ROOMS = ["큰 수학교실", "영어 교실", "작은 자습실", "잉글루 교실", "변선생님 교실", "한국사·고등국어 교실", "과학교실"]
+
+
+def _grade_board(aid, students, today):
+    """학년 카드 하나에 '수업 · 큰 수학교실 · 14:30부터'. 누르면 바꾸기 (여러 학년 한 번에도)."""
+    grades = [g for g in GRADES if any(s.get("grade") == g for s in students)] + \
+        sorted({s.get("grade") for s in students if s.get("grade") and s.get("grade") not in GRADES})
+    if not grades:
+        return
+    status = grade_status_all(aid)
+    if status is None:
+        st.caption("학년별 '지금' 판을 쓰려면 Supabase에서 migrations/017_ops_grade_status.sql을 한 번 실행해 주세요.")
+        return
+    st.markdown("**지금**")
+    cols = [c for _ in range((len(grades) + 1) // 2) for c in st.columns(2)]
+    for col, g in zip(cols, grades):
+        r = status.get(g) or {}
+        try:
+            at = datetime.fromisoformat(str(r.get("updated_at")).replace("Z", "+00:00")).astimezone(KST)
+        except Exception:
+            at = None
+        live = bool(at and at.date().isoformat() == today and r.get("activity"))
+        n = sum(1 for s in students if s.get("grade") == g)
+        if live:
+            bits = [r["activity"], r.get("room"), r.get("note"), f"{at.hour}:{at.minute:02d}부터"]
+            line = " · ".join(b for b in bits if b)
+        else:
+            line = "아직 안 정함"
+        act = r.get("activity") if live else ""
+        icon = ACTIVITIES.get(act, "schedule")
+        tone = "_amber" if act == "테스트" else "_alt" if act in ("", "하원") else ""
+        pop_key = f"card_opsgrade_{GRADES.index(g) if g in GRADES else g}{tone}"
+        if st.session_state.get("ops_close_grade") == g:
+            st.session_state.pop("ops_close_grade")
+            st.session_state[pop_key] = False
+        with col.popover(f"**{g}** {n}명  \n{line}", icon=f":material/{icon}:", use_container_width=True,
+                         key=pop_key, on_change="rerun"):
+            st.button("닫기", icon=":material/close:", key=f"ops_gclose_{g}", type="tertiary",
+                      on_click=_close_card, args=(pop_key,))
+            with st.form(f"ops_grade_{g}", border=False):
+                a = st.pills("지금 하는 것", list(ACTIVITIES), default=act or None, key=f"ops_gact_{g}")
+                room = st.pills("어디서", ROOMS, default=r.get("room") if live and r.get("room") in ROOMS else None,
+                                key=f"ops_groom_{g}")
+                room_etc = st.text_input("교실이 목록에 없으면", value=r.get("room") if live and r.get("room")
+                                         and r.get("room") not in ROOMS else "", key=f"ops_groom_etc_{g}")
+                note = st.text_input("한 줄 (선택)", value=r.get("note") if live else "",
+                                     placeholder="예: 영어 단비T, 고2랑 같이", key=f"ops_gnote_{g}")
+                also = st.pills("같이 옮길 학년", [x for x in grades if x != g], selection_mode="multi",
+                                key=f"ops_galso_{g}")
+                if st.form_submit_button("바꾸기", type="primary", use_container_width=True):
+                    if not a:
+                        st.session_state["ops_flash"] = ("error", "지금 하는 것을 골라 주세요.")
+                    else:
+                        targets = [g] + list(also or [])
+                        where = room_etc.strip() or room or ""
+                        if set_grade_status(aid, targets, a, "" if a == "하원" else where, note.strip(), _me()):
+                            st.session_state["ops_flash"] = ("ok", f"{', '.join(targets)}: {a}"
+                                                             + (f" · {where}" if where and a != "하원" else ""))
+                            st.session_state["ops_close_grade"] = g
+                        else:
+                            st.session_state["ops_flash"] = ("error", "저장하지 못했어요. 잠시 후 다시 눌러 주세요.")
+                    st.rerun()
 
 
 # ---------- ① 기록: 학생 누르고 플래너·테스트·메모 중 필요한 것만 ----------
