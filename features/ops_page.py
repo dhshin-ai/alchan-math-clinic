@@ -10,6 +10,7 @@ import streamlit as st
 
 from core.remember import OPS_THEME_SLOT, TEACHER_SLOT, restore_teacher, sync_browser_store
 from core.teachers import logout_teacher
+from features.ops_accounts import render_help, render_my_password
 from features.ops_1to7 import OPS_CSS, THEMES, ops_theme_css, render_ops, theme_picker
 from features.teacher import render_teacher_login_form
 
@@ -35,12 +36,15 @@ def render_ops_app():
             '<p class="page-head-title">알찬 1to7</p><p class="page-head-sub">선생님 · 조교 로그인</p></div></div>',
             unsafe_allow_html=True)
         with st.container(border=True, key="ops_surface_login"):
-            render_teacher_login_form()
-        st.caption("홈 화면에 추가해 두면 앱처럼 열려요. 한 번 로그인하면 이 기기에서는 유지돼요.")
+            render_teacher_login_form(allow_assistant=True)
+        st.caption("홈 화면에 추가해 두면 앱처럼 열려요. 한 번 로그인하면 이 기기에서는 유지돼요.  \n"
+                   "아이디가 없으면 다혜T께 받으세요.")
         return
 
     render_ops()
     st.markdown("---")
+    render_help()
+    render_my_password()
     if st.button("로그아웃", icon=":material/logout:", key="ops_logout", use_container_width=True):
         logout_teacher()
         st.rerun()

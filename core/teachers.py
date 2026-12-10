@@ -5,6 +5,9 @@
 - 학원 선생님(teacher): teachers 테이블의 아이디/비밀번호로 들어온 사람.
   자기 학원 기록만 본다.
 
+- 조교(assistant): teachers 테이블에서 role='assistant'인 계정 (migrations/015).
+  1to7 앱에서만 쓰고, PROOV 선생님 대시보드에는 못 들어간다.
+
 비밀번호는 표준 라이브러리 pbkdf2-sha256(소금 + 반복 210,000회)으로 해시해서 저장한다.
 """
 import base64
@@ -21,6 +24,37 @@ from core.config import supabase
 PBKDF2_ITERATIONS = 210_000
 LOGIN_ID_PATTERN = re.compile(r"^[a-z0-9_.-]{3,30}$")
 JOIN_CODE_PATTERN = re.compile(r"^[A-Z0-9]{3,20}$")
+ROLES = {"teacher": "선생님", "assistant": "조교"}
+
+
+def _select_teachers(cols, **eq):
+    """role 칸(015)이 아직 없는 DB에서도 동작하게: 없으면 role 빼고 다시 읽고 'teacher'로 채운다."""
+    for with_role in (True, False):
+        q = supabase.table("teachers").select(cols + (", role" if with_role else ""))
+        for k, v in eq.items():
+            q = q.eq(k, v)
+        try:
+            rows = q.order("created_at").execute().data or []
+        except Exception:
+            if with_role:
+                continue
+            raise
+        for r in rows:
+            r["role"] = r.get("role") if r.get("role") in ROLES else "teacher"
+        return rows
+    return []
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def roles_enabled():
+    """teachers.role 칸이 있는지 (015 실행 여부)."""
+    if not supabase:
+        return False
+    try:
+        supabase.table("teachers").select("role").limit(1).execute()
+        return True
+    except Exception:
+        return False
 
 
 # ---------- 비밀번호 ----------
@@ -59,14 +93,8 @@ def authenticate_teacher(login_id, password):
     row = None
     if supabase and login_id:
         try:
-            res = (
-                supabase.table("teachers")
-                .select("id, academy_id, display_name, login_id, password_hash, is_active")
-                .eq("login_id", login_id)
-                .limit(1)
-                .execute()
-            )
-            rows = res.data or []
+            rows = _select_teachers("id, academy_id, display_name, login_id, password_hash, is_active, created_at",
+                                    login_id=login_id)
             row = rows[0] if rows else None
         except Exception:
             row = None
@@ -81,7 +109,7 @@ def authenticate_teacher(login_id, password):
         ).eq("id", row["id"]).execute()
     except Exception:
         pass
-    return {k: row.get(k) for k in ("id", "academy_id", "display_name", "login_id")}
+    return {k: row.get(k) for k in ("id", "academy_id", "display_name", "login_id", "role")}
 
 
 # ---------- 학원 ----------
@@ -113,37 +141,39 @@ def create_academy(name, join_code):
 
 
 # ---------- 선생님 계정 ----------
-def list_teachers():
+def list_teachers(academy_id=None):
     if not supabase:
         return []
     try:
-        res = (
-            supabase.table("teachers")
-            .select("id, academy_id, login_id, display_name, is_active, created_at, last_login_at")
-            .order("created_at")
-            .execute()
-        )
-        return res.data or []
+        eq = {"academy_id": academy_id} if academy_id else {}
+        return _select_teachers("id, academy_id, login_id, display_name, is_active, created_at, last_login_at", **eq)
     except Exception:
         return []
 
 
-def create_teacher(academy_id, login_id, display_name):
+def create_teacher(academy_id, login_id, display_name, role="teacher"):
     """(성공 여부, 메시지, 임시 비밀번호). 임시 비밀번호는 이때 한 번만 보여준다."""
     login_id = (login_id or "").strip().lower()
     if not academy_id:
         return False, "학원을 골라 주세요.", None
     if not LOGIN_ID_PATTERN.match(login_id):
         return False, "아이디는 영문 소문자·숫자·밑줄(_)·점(.)·하이픈(-) 3~30자로 만들어 주세요.", None
+    if role not in ROLES:
+        return False, "역할을 골라 주세요.", None
+    if role != "teacher" and not roles_enabled():
+        return False, "조교 계정은 Supabase에서 migrations/015_staff_roles.sql을 먼저 실행해야 만들 수 있어요.", None
     temp_password = generate_temp_password()
+    row = {
+        "academy_id": academy_id,
+        "login_id": login_id,
+        "display_name": (display_name or "").strip(),
+        "password_hash": hash_password(temp_password),
+    }
+    if roles_enabled():
+        row["role"] = role
     try:
-        supabase.table("teachers").insert({
-            "academy_id": academy_id,
-            "login_id": login_id,
-            "display_name": (display_name or "").strip(),
-            "password_hash": hash_password(temp_password),
-        }).execute()
-        return True, f"선생님 계정 '{login_id}'을(를) 만들었어요.", temp_password
+        supabase.table("teachers").insert(row).execute()
+        return True, f"{ROLES[role]} 계정 '{login_id}'을(를) 만들었어요.", temp_password
     except Exception as e:
         if "duplicate" in str(e).lower() or "23505" in str(e):
             return False, "이미 있는 아이디예요. 다른 아이디를 써 주세요.", None
@@ -187,15 +217,30 @@ def set_teacher_active(teacher_id, active):
         return False
 
 
+def set_teacher_role(teacher_id, role):
+    if role not in ROLES or not roles_enabled():
+        return False
+    try:
+        supabase.table("teachers").update({"role": role}).eq("id", teacher_id).execute()
+        return True
+    except Exception:
+        return False
+
+
 # ---------- 세션 상태 ----------
 def is_owner():
     return st.session_state.get("teacher_role") == "owner"
+
+
+def is_assistant():
+    """조교 계정으로 들어왔는지. (teacher_role은 학원 범위용으로 'teacher' 그대로 두고, 역할은 staff_role로 본다)"""
+    return st.session_state.get("staff_role") == "assistant"
 
 
 def logout_teacher():
     from core.remember import forget_teacher  # 로그인 유지 토큰도 지운다
     forget_teacher()
     for key in ("teacher_mode", "teacher_role", "teacher_id", "teacher_name",
-                "teacher_academy_id", "owner_view_academy_id", "teacher_pw_input", "teacher_login_id_input"):
+                "teacher_academy_id", "owner_view_academy_id", "staff_role", "teacher_pw_input", "teacher_login_id_input"):
         st.session_state.pop(key, None)
     st.session_state.teacher_mode = False

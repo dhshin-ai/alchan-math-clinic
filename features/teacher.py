@@ -29,7 +29,8 @@ from features.plan_missions import render_plan_missions
 from features.unit_rules_admin import render_unit_rules_section
 from features.understanding_view import render_student_insight_section
 from core.teachers import (
-    authenticate_teacher, change_own_password, create_academy, create_teacher, is_owner, list_academies,
+    authenticate_teacher, change_own_password, create_academy, create_teacher, is_assistant, is_owner,
+    list_academies,
     list_teachers, logout_teacher, reset_teacher_password, set_teacher_active,
 )
 from core.health import render_db_health_banner
@@ -452,6 +453,14 @@ def render_teacher_dashboard():
         logout_teacher()
         st.rerun()
 
+    # 조교 계정은 PROOV 선생님 대시보드(학생 질문·첨삭 기록)를 못 본다 (같은 주소의 ?ops 로그인이 남아 있어도).
+    if is_assistant():
+        st.warning("조교 계정은 1to7 앱에서만 쓸 수 있어요.")
+        if st.button("로그아웃", icon=":material/logout:", key="teacher_dashboard_exit_assistant"):
+            logout_teacher()
+            st.rerun()
+        return
+
     owner = is_owner()
 
     # 🩺 DB 건강 점검 - 빠진 테이블/칸/버킷이나 DB 일시정지를 바로 보이게 (총괄 관리자만)
@@ -676,7 +685,7 @@ def render_academy_admin_section():
         return
     for t in teachers:
         c1, c2, c3 = st.columns([3, 1, 1])
-        status = "" if t.get("is_active") else " · ⛔ 정지됨"
+        status = (" · 조교" if t.get("role") == "assistant" else "") + ("" if t.get("is_active") else " · ⛔ 정지됨")
         c1.markdown(
             f"**{t.get('display_name') or '-'}** (`{t['login_id']}`) · {name_of.get(t['academy_id'], '?')}{status}"
         )
@@ -765,7 +774,8 @@ def render_teacher_gate():
     st.caption("이 주소를 홈 화면에 추가해 두면 다음부터 바로 열려요. 한 번 로그인하면 이 기기에서는 유지돼요.")
 
 
-def render_teacher_login_form():
+def render_teacher_login_form(allow_assistant=False):
+    """allow_assistant: 1to7 앱에서만 True. PROOV에서는 조교 계정 로그인을 막는다."""
     if True:
         # 같은 접속(세션)에서 연속으로 틀리면 잠시 잠근다 - 비밀번호 무작위 대입 방지.
         locked_until = st.session_state.get("teacher_login_locked_until", 0)
@@ -783,8 +793,12 @@ def render_teacher_login_form():
             ok = False
             if login_id_input:
                 teacher = authenticate_teacher(login_id_input, teacher_pw_input)
+                if teacher and teacher.get("role") == "assistant" and not allow_assistant:
+                    st.warning("조교 계정은 1to7 앱에서만 쓸 수 있어요. 1to7 주소로 들어가 주세요.")
+                    return
                 if teacher:
                     ok = True
+                    st.session_state.staff_role = teacher.get("role") or "teacher"
                     st.session_state.teacher_role = "teacher"
                     st.session_state.teacher_id = teacher["id"]
                     st.session_state.teacher_name = teacher.get("display_name") or teacher.get("login_id")
@@ -795,6 +809,7 @@ def render_teacher_login_form():
                 ok = True
                 st.session_state.teacher_role = "owner"
                 st.session_state.teacher_name = "총괄 관리자"
+                st.session_state.staff_role = "owner"
             elif not TEACHER_DASHBOARD_PASSWORD:
                 st.info("총괄 관리자 비밀번호가 아직 설정되지 않았어요. Streamlit Secrets에 "
                         "TEACHER_DASHBOARD_PASSWORD를 넣어 주세요.")

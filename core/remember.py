@@ -128,12 +128,11 @@ def restore_teacher(token):
             return False
         st.session_state.teacher_role = "owner"
         st.session_state.teacher_name = "총괄 관리자"
+        st.session_state.staff_role = "owner"
     elif body.get("k") == "t" and supabase:
+        from core.teachers import _select_teachers
         try:
-            rows = (
-                supabase.table("teachers").select("id, academy_id, display_name, login_id, is_active")
-                .eq("id", body.get("id")).limit(1).execute().data or []
-            )
+            rows = _select_teachers("id, academy_id, display_name, login_id, is_active", id=body.get("id"))
         except Exception:
             return False
         if not rows or not rows[0].get("is_active"):
@@ -143,6 +142,7 @@ def restore_teacher(token):
         st.session_state.teacher_id = row["id"]
         st.session_state.teacher_name = row.get("display_name") or row.get("login_id")
         st.session_state.teacher_academy_id = row.get("academy_id")
+        st.session_state.staff_role = row.get("role") or "teacher"
     else:
         return False
     st.session_state.teacher_mode = True
