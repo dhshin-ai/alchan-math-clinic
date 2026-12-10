@@ -252,6 +252,11 @@ def _summary(d, tests, memos):
     return " · ".join(bits)
 
 
+def _close_card(pop_key):
+    """학생 카드(팝업) 닫기: 잘못 눌러 열었을 때."""
+    st.session_state[pop_key] = False
+
+
 def _who(d, tests, memos):
     """오늘 이 학생 기록을 남긴 사람들 (출결·플래너·테스트·메모, 겹치면 한 번만). 예: '김민지, 다혜T'"""
     names = [d.get("updated_by"), d.get("planner_by")] + [t.get("created_by") for t in tests] + \
@@ -317,8 +322,14 @@ def _record(aid, students, days, today):
             line += f" · {who}"
         icon = {"결석": "person_off", "미확인": "pending"}.get(att, "task_alt" if done else "how_to_reg")
         tone = {"결석": "_alt", "미확인": "_amber"}.get(att, "")
+        pop_key = f"card_opsrow_{s['id']}{tone}"
+        if st.session_state.get("ops_close_card") == s["id"]:  # 저장하고 나면 닫힌 채로
+            st.session_state.pop("ops_close_card")
+            st.session_state[pop_key] = False
         with st.popover(f"**{s['name']}** {s.get('grade', '')}  \n{line}", icon=f":material/{icon}:",
-                        use_container_width=True, key=f"card_opsrow_{s['id']}{tone}"):
+                        use_container_width=True, key=pop_key, on_change="rerun"):
+            st.button("닫기", icon=":material/close:", key=f"ops_close_{s['id']}", type="tertiary",
+                      on_click=_close_card, args=(pop_key,))
             hist = []
             for r in sorted((r for r in week_days if r["student_id"] == s["id"] and r.get("planner_done")),
                             key=lambda r: r["day"]):
@@ -407,6 +418,8 @@ def _record(aid, students, days, today):
                     elif m_today:
                         results.append(delete_memo(m_today[0]["id"]))
                         done.append("메모 지움")
+                    if not results or all(results):
+                        st.session_state["ops_close_card"] = s["id"]
                     if results and not all(results):
                         st.session_state["ops_flash"] = ("error", f"{s['name']} 저장 중 일부가 실패했어요. "
                                                          "잠시 후 다시 눌러 주세요.")
