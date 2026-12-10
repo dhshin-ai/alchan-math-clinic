@@ -344,21 +344,23 @@ def _grade_board(aid, students, today):
 
 TT_CSS = """
 <style>
-.ops-tt-wrap{overflow-x:auto;margin:0.2rem 0 0.6rem}
-.ops-tt{border-collapse:separate;border-spacing:2px;width:100%;font-size:0.7rem;line-height:1.2;table-layout:fixed}
-.ops-tt th{font-weight:800;color:var(--c-navy);padding:0.3rem 0.1rem;text-align:center}
-.ops-tt th small{display:block;font-weight:500;color:#6B7280;font-size:0.65rem}
-.ops-tt td{border-radius:7px;padding:0.28rem 0.05rem;text-align:center;vertical-align:middle;word-break:keep-all}
-.ops-tt td.t{color:#6B7280;font-weight:600;text-align:right;padding-right:0.25rem}
-.ops-tt col.tc{width:2.3rem}
-.ops-tt td.k-수업{background:#18256E;color:#fff;font-weight:700}
-.ops-tt td.k-특강{background:#F26A1B;color:#fff;font-weight:700}
-.ops-tt td.k-테스트{background:#FFF3EA;color:#E2560C;font-weight:700}
-.ops-tt td.k-자습{background:#EEF1F7;color:#374151}
-.ops-tt td.k-쉬는{background:#F7F7F5;color:#9CA3AF}
-.ops-tt td.k-하원{background:transparent;color:#B0B4BC}
-.ops-tt td.now{outline:3px solid #00A19D;outline-offset:-1px}
-.ops-tt tr.now td.t{color:#00A19D;font-weight:900}
+.stApp table.ops-tt{border-collapse:separate !important;border-spacing:3px !important;width:100%;font-size:0.72rem;line-height:1.25;
+  table-layout:fixed;border:0 !important;margin:0 !important;background:transparent !important}
+.stApp table.ops-tt tr,.stApp table.ops-tt thead,.stApp table.ops-tt tbody{background:transparent !important;border:0 !important}
+.stApp table.ops-tt th{border:0 !important;background:transparent !important}
+.stApp table.ops-tt col.tc{width:2.4rem}
+.stApp table.ops-tt th{font-weight:700;color:var(--ops-ink,var(--c-ink)) !important;padding:0.15rem 0 0.35rem;text-align:center}
+.stApp table.ops-tt th small{display:block;font-weight:400;color:var(--ops-mut,var(--c-muted)) !important;font-size:0.66rem}
+.stApp table.ops-tt td{border-radius:10px;padding:0.32rem 0.05rem;text-align:center;vertical-align:middle;word-break:keep-all;
+  background:#F7F9FF !important;border:1px solid #C5D1F5 !important;color:var(--ops-ink,var(--c-ink)) !important}
+.stApp table.ops-tt td.t{background:transparent !important;border:0 !important;color:var(--ops-mut,var(--c-muted)) !important;text-align:right;padding-right:0.3rem;font-weight:500}
+.stApp table.ops-tt td.k-수업{font-weight:700}
+.stApp table.ops-tt td.k-특강{font-weight:700;color:var(--c-teal) !important}
+.stApp table.ops-tt td.k-테스트{font-weight:700;color:var(--ops-coral,#D92D20) !important}
+.stApp table.ops-tt td.k-자습{color:var(--ops-mut,var(--c-muted)) !important}
+.stApp table.ops-tt td.k-쉬는,.stApp table.ops-tt td.k-하원,.stApp table.ops-tt td.e{background:transparent !important;border:1px dashed #C5D1F5 !important;color:#8A93B8 !important}
+.stApp table.ops-tt td.now{background:var(--c-teal) !important;border-color:var(--c-teal) !important;color:#FFFFFF !important}
+.stApp table.ops-tt tr.now td.t{color:var(--c-teal) !important;font-weight:700}
 </style>
 """
 
@@ -375,7 +377,7 @@ def _short(act, subj):
 
 
 def _today_tables(grades, now):
-    """오늘 전체 학년 시간표를 한 표로 (가로: 학년, 세로: 시각). 지금 칸은 초록 테두리."""
+    """오늘 전체 학년 시간표를 한 표로 (가로: 학년, 세로: 시각). 기존 연한 파랑 판·알약 칸 스타일, 지금 칸은 파랑."""
     wd = now.weekday()
     cols = []
     for g in grades:
@@ -410,16 +412,18 @@ def _today_tables(grades, now):
             while r + span < len(marks) and grid[r + span][c] == k:
                 span += 1
             if k is None:
-                tds.append(f'<td rowspan="{span}"></td>')
+                tds.append(f'<td rowspan="{span}" class="e"></td>')
                 continue
             act, subj = days[p][k][1]
             is_now = now_row is not None and r <= now_row < r + span
             cls = f"k-{act.split()[0]}" + (" now" if is_now else "")
             tds.append(f'<td rowspan="{span}" class="{cls}">{html.escape(_short(act, subj))}</td>')
         body.append(f'<tr class="{"now" if r == now_row else ""}">' + "".join(tds) + "</tr>")
-    st.markdown(f"**오늘 시간표** ({WEEK[wd]}) · 초록 테두리가 지금 · 남색 수업 · 주황 특강")
-    st.markdown(TT_CSS + '<div class="ops-tt-wrap"><table class="ops-tt"><colgroup><col class="tc"></colgroup><thead><tr><th></th>' + head +
-                "</tr></thead><tbody>" + "".join(body) + "</tbody></table></div>", unsafe_allow_html=True)
+    st.markdown(f"**오늘 시간표** ({WEEK[wd]})")
+    with st.container(border=True, key="ops_surface_tt"):
+        st.caption("파란 칸이 지금 · 굵은 글씨 수업 · 파란 글씨 특강")
+        st.markdown(TT_CSS + '<table class="ops-tt"><colgroup><col class="tc"></colgroup><thead><tr><th></th>' + head +
+                    "</tr></thead><tbody>" + "".join(body) + "</tbody></table>", unsafe_allow_html=True)
 
 
 # ---------- ① 기록: 학생 누르고 플래너·테스트·메모 중 필요한 것만 ----------
