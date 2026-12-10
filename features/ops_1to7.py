@@ -5,6 +5,8 @@
   첨삭 대기 : 조교가 틀린 문항까지 적어 넘긴 것 → 선생님이 '첨삭 끝'
   리포트   : 한 주 기록으로 학부모 카톡 글 만들기 → 복사
   명단     : 학년 누르고 이름만 쭉
+  계정     : 선생님·조교 아이디 만들기 (총괄 관리자만) — features/ops_accounts.py
+조교 계정은 기록·첨삭 대기·명단 보기만.
 """
 import html
 import re
@@ -19,7 +21,9 @@ from core.config import KST, MODEL_NAME, api_key, supabase
 from core.ops_db import (add_memo, add_students, add_test, clear_day, day_rows, days_between, delete_memo, delete_test,
                          hide_student, list_students, memos_between, memos_on_day, set_grade, tests_between,
                          tests_waiting, update_test, upsert_day)
+from core.teachers import is_assistant, is_owner
 from core.ui import get_response_text, render_page_header
+from features.ops_accounts import render_accounts
 
 TABS = ["기록", "첨삭 대기", "리포트", "명단"]
 # 바쁠 때 누르기만 하면 되는 메모 (리포트 글 재료). 부족하면 아래 칸에 직접.
@@ -161,7 +165,16 @@ def theme_picker():
 
 
 NAV = [("기록", "edit_note", "플래너 · 테스트 · 메모"), ("첨삭 대기", "rate_review", ""),
-       ("리포트", "forum", "학부모 카톡 글"), ("명단", "groups", "")]
+       ("리포트", "forum", "학부모 카톡 글"), ("명단", "groups", ""), ("계정", "badge", "선생님 · 조교 아이디")]
+
+
+def _nav():
+    """역할별 메뉴: 조교는 리포트·계정 없음, 계정은 총괄 관리자만."""
+    if is_assistant():
+        return [n for n in NAV if n[0] not in ("리포트", "계정")]
+    if not is_owner():
+        return [n for n in NAV if n[0] != "계정"]
+    return NAV
 
 
 def render_ops():
@@ -178,13 +191,14 @@ def render_ops():
     _stats([(att.count("출석"), "출석", False), (att.count("결석"), "결석", False),
             (att.count("미확인"), "출결 확인 전", bool(att.count("미확인"))), (len(waiting), "첨삭 대기", bool(waiting))])
 
-    if "ops_tab" not in st.session_state:
+    nav = _nav()
+    if st.session_state.get("ops_tab") not in [n[0] for n in nav]:
         st.session_state["ops_tab"] = "기록" if students else "명단"
     tab = st.session_state["ops_tab"]
     subs = {"첨삭 대기": f"{len(waiting)}건 기다리는 중" if waiting else "기다리는 것 없음",
             "명단": f"{len(students)}명"}
-    grid = st.columns(2) + st.columns(2)
-    for col, (name, icon, sub) in zip(grid, NAV):
+    grid = [c for _ in range((len(nav) + 1) // 2) for c in st.columns(2)]
+    for col, (name, icon, sub) in zip(grid, nav):
         on = "_on" if name == tab else ""
         if col.button(f"**{name}**  \n{sub or subs.get(name, '')}", icon=f":material/{icon}:",
                       key=f"card_opsnav_{NAV.index((name, icon, sub))}{on}", use_container_width=True):
@@ -194,8 +208,12 @@ def render_ops():
     flash = st.session_state.pop("ops_flash", None)
     if flash:
         (st.success if flash[0] == "ok" else st.error)(flash[1])
+    if tab == "계정":
+        render_accounts(aid)
+        return
     if not students and tab != "명단":
-        st.info("먼저 '명단'에서 1to7 학생을 등록해 주세요.")
+        st.info("명단에 학생이 아직 없어요. " + ("선생님께 명단 등록을 부탁해 주세요." if is_assistant()
+                                           else "먼저 '명단'에서 1to7 학생을 등록해 주세요."))
         return
     if tab == "첨삭 대기":
         _waiting(aid, students, waiting, today)
@@ -737,6 +755,15 @@ GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"]
 def _roster(aid, students, days, today):
     """학년을 먼저 누르고 이름만 쭉 쓰면 끝. 학년 옮기기·빼기는 학년별로 한 번에."""
     st.markdown(f"**1to7 학생 {len(students)}명**")
+    if is_assistant():  # 조교는 보기만
+        by_grade = {}
+        for s in students:
+            by_grade.setdefault(s.get("grade") or "학년 없음", []).append(s["name"])
+        for g in GRADES + [k for k in by_grade if k not in GRADES]:
+            if by_grade.get(g):
+                st.markdown(f"**{g}** {len(by_grade[g])}명  \n{' '.join(by_grade[g])}")
+        st.caption("명단 추가·학년 옮기기는 선생님이 해요.")
+        return
     with st.container(border=True, key="ops_surface_roster"):
         grade = st.pills("학년", GRADES, default="중3", key="ops_add_grade") or "중3"
         with st.form("ops_add", border=False, clear_on_submit=True):

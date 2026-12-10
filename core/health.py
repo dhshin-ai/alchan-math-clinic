@@ -21,6 +21,7 @@ REQUIRED = {
     "problem_solutions": ["book_title", "problem_code", "chapter_name", "reference_steps", "pitfalls",
                           "updated_at"],
     "academies": ["id", "name", "join_code"],
+    "teachers": ["login_id", "is_active", "role"],
     "explain_missions": ["id", "academy_id", "class_name", "mission_date", "pack"],
     "explain_attempts": ["mission_id", "kakao_id", "level", "score", "passed", "detail"],
     "unit_rules": ["academy_id", "grade", "unit", "rules"],
