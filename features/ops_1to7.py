@@ -342,25 +342,84 @@ def _grade_board(aid, students, today):
     _today_tables(grades, now)
 
 
+TT_CSS = """
+<style>
+.ops-tt-wrap{overflow-x:auto;margin:0.2rem 0 0.6rem}
+.ops-tt{border-collapse:separate;border-spacing:2px;width:100%;font-size:0.7rem;line-height:1.2;table-layout:fixed}
+.ops-tt th{font-weight:800;color:var(--c-navy);padding:0.3rem 0.1rem;text-align:center}
+.ops-tt th small{display:block;font-weight:500;color:#6B7280;font-size:0.65rem}
+.ops-tt td{border-radius:7px;padding:0.28rem 0.05rem;text-align:center;vertical-align:middle;word-break:keep-all}
+.ops-tt td.t{color:#6B7280;font-weight:600;text-align:right;padding-right:0.25rem}
+.ops-tt col.tc{width:2.3rem}
+.ops-tt td.k-수업{background:#18256E;color:#fff;font-weight:700}
+.ops-tt td.k-특강{background:#F26A1B;color:#fff;font-weight:700}
+.ops-tt td.k-테스트{background:#FFF3EA;color:#E2560C;font-weight:700}
+.ops-tt td.k-자습{background:#EEF1F7;color:#374151}
+.ops-tt td.k-쉬는{background:#F7F7F5;color:#9CA3AF}
+.ops-tt td.k-하원{background:transparent;color:#B0B4BC}
+.ops-tt td.now{outline:3px solid #00A19D;outline-offset:-1px}
+.ops-tt tr.now td.t{color:#00A19D;font-weight:900}
+</style>
+"""
+
+
+def _short(act, subj):
+    """표 칸용 짧은 이름: 수학 / 영어특강 / 테스트 / 영어평가 / 휴식."""
+    if act == "수업":
+        return subj or "수업"
+    if act == "특강":
+        return f"{subj}특강"
+    if act == "테스트":
+        return subj.replace(" 주간평가", "평가") if "주간평가" in subj else "테스트"
+    return {"쉬는 시간": "휴식"}.get(act, act)
+
+
 def _today_tables(grades, now):
-    """학년 누르면 오늘 시간표 전체 (지금 칸 굵게)."""
-    have = [g for g in grades if now_slot(g, now) is not None]
-    if not have:
+    """오늘 전체 학년 시간표를 한 표로 (가로: 학년, 세로: 시각). 지금 칸은 초록 테두리."""
+    wd = now.weekday()
+    cols = []
+    for g in grades:
+        p = plan_name(g)
+        if p and wd in TIMETABLE.get(p, {}) and all(c[1] != p for c in cols):
+            cols.append((g, p))
+    if not cols:
         st.caption("오늘은 시간표가 없는 날이에요.")
         return
-    st.markdown(f"**오늘 시간표** ({WEEK[now.weekday()]})")
-    g = st.segmented_control("학년", have, default=have[0], key="ops_tt_grade", label_visibility="collapsed") or have[0]
-    day = TIMETABLE[plan_name(g)][now.weekday()]
+    days = {p: TIMETABLE[p][wd] for _, p in cols}
+    marks = sorted({start for d in days.values() for start, _ in d})
     hhmm = f"{now.hour:02d}:{now.minute:02d}"
-    rows = []
-    for k, (start, (act, subj)) in enumerate(day):
-        end = day[k + 1][0] if k + 1 < len(day) else None
-        on = start <= hhmm and (end is None or hhmm < end)
-        when = f"{clock(start)}~{clock(end)}" if end else clock(start)
-        text = label(act, subj)
-        rows.append(f"**▶ {when}  {text}**" if on else f"{when}  {text}")
-    with st.container(border=True, key="ops_surface_tt"):
-        st.markdown(f"{plan_name(g)}  \n" + "  \n".join(rows))
+
+    def slot_at(d, t):
+        k = max((i for i, (start, _) in enumerate(d) if start <= t), default=None)
+        return k
+
+    # 줄마다 학년별 칸 번호 → 같은 칸이 이어지면 rowspan으로 합침
+    grid = [[slot_at(days[p], t) for _, p in cols] for t in marks]
+    now_row = max((r for r, t in enumerate(marks) if t <= hhmm), default=None)
+    if now_row is not None and marks[now_row] == marks[-1] and hhmm >= marks[-1]:
+        now_row = len(marks) - 1
+    head = "".join(f"<th>{html.escape(p)}<small>{html.escape(g)}</small></th>" for g, p in cols)
+    body = []
+    for r, t in enumerate(marks):
+        tds = [f'<td class="t">{clock(t)}</td>']
+        for c, (_, p) in enumerate(cols):
+            k = grid[r][c]
+            if r > 0 and grid[r - 1][c] == k:
+                continue  # 위 칸과 합쳐짐
+            span = 1
+            while r + span < len(marks) and grid[r + span][c] == k:
+                span += 1
+            if k is None:
+                tds.append(f'<td rowspan="{span}"></td>')
+                continue
+            act, subj = days[p][k][1]
+            is_now = now_row is not None and r <= now_row < r + span
+            cls = f"k-{act.split()[0]}" + (" now" if is_now else "")
+            tds.append(f'<td rowspan="{span}" class="{cls}">{html.escape(_short(act, subj))}</td>')
+        body.append(f'<tr class="{"now" if r == now_row else ""}">' + "".join(tds) + "</tr>")
+    st.markdown(f"**오늘 시간표** ({WEEK[wd]}) · 초록 테두리가 지금 · 남색 수업 · 주황 특강")
+    st.markdown(TT_CSS + '<div class="ops-tt-wrap"><table class="ops-tt"><colgroup><col class="tc"></colgroup><thead><tr><th></th>' + head +
+                "</tr></thead><tbody>" + "".join(body) + "</tbody></table></div>", unsafe_allow_html=True)
 
 
 # ---------- ① 기록: 학생 누르고 플래너·테스트·메모 중 필요한 것만 ----------
